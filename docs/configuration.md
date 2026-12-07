@@ -30,6 +30,10 @@ every `manage.py` command stops with a message telling you to create `.env`.
 | `DJANGO_BEHIND_HTTPS_PROXY` | `false` | `true` when a proxy terminates TLS and sends `X-Forwarded-Proto`. |
 | `DJANGO_SECURE_SSL_REDIRECT` | `true` | Redirect HTTP to HTTPS when debug is off. |
 | `DJANGO_SECURE_HSTS_SECONDS` | `0` | HSTS duration. Raise it only after HTTPS is confirmed working. |
+| `SKILLSWAP_SERVE_MEDIA` | `true` | Serve uploads from `media/` through Django when debug is off. |
+| `DJANGO_EMAIL_HOST` | empty | SMTP server. Empty: emails are printed to the server log. |
+| `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_HOST_USER`, `DJANGO_EMAIL_HOST_PASSWORD`, `DJANGO_EMAIL_USE_TLS` | `587`, empty, empty, `true` | SMTP login. |
+| `DJANGO_DEFAULT_FROM_EMAIL` | `SkillSwap <noreply@localhost>` | Sender address. |
 | `SKILLSWAP_CANVAS_BASE_URL` | `https://flsouthern.instructure.com` | Canvas origin; empty turns import off. See `docs/canvas-integration-notes.md`. |
 | `SKILLSWAP_MAP_TILE_URL`, `SKILLSWAP_MAP_TILE_ATTRIBUTION` | OpenStreetMap | See `docs/osm-leaflet-integration-notes.md`. |
 
@@ -38,16 +42,11 @@ requests are redirected to HTTPS.
 
 ## Deploying
 
-1. Set `DJANGO_SECRET_KEY` (a new one, never a development key), leave
-   `DJANGO_DEBUG` unset or `false`, and set `DJANGO_ALLOWED_HOSTS` and
-   `DJANGO_CSRF_TRUSTED_ORIGINS` for the real domain.
-2. `python manage.py migrate`
-3. `python manage.py collectstatic` (writes to `staticfiles/`), and configure
-   the host to serve that directory at `/static/` and `MEDIA_ROOT` at
-   `/media/`. Django does not serve either when debug is off.
-4. `python manage.py check --deploy`. Known remaining items: email uses the
-   console backend (password-reset emails are printed, not sent), and HSTS
-   subdomain/preload are left off on purpose.
+Step-by-step server checklist (Cloudflare tunnel, gunicorn, systemd):
+`docs/deployment.md`.
+
+Static files are served by WhiteNoise and uploads by Django itself
+(`SKILLSWAP_SERVE_MEDIA`), so no nginx is required.
 
 The secret key that was hardcoded in `settings.py` before this change is in git
 history. Treat it as public and never reuse it.

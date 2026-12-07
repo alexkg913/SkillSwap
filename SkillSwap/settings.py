@@ -98,6 +98,9 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Serves collected static files itself, so no separate web server is
+    # needed in front of gunicorn (the Cloudflare tunnel talks to it directly).
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -185,9 +188,27 @@ STATIC_URL = "static/"
 # when DEBUG is off. Not committed.
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    # Gzip/Brotli-compressed copies, served by WhiteNoise. Not the Manifest
+    # variant: that one fails any page render before collectstatic has run,
+    # which includes the test suite.
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+    },
+}
+
 # User-uploaded files, such as profile avatars and banners.
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# Serve MEDIA_ROOT through Django when DEBUG is off. Needed when nothing else
+# (nginx, a CDN bucket) serves uploads, as with a bare Cloudflare tunnel.
+# Uploads are ImageFields, so Pillow has verified each one is an image, and
+# SecurityMiddleware's nosniff header stops browsers reinterpreting them.
+SKILLSWAP_SERVE_MEDIA = env_bool("SKILLSWAP_SERVE_MEDIA", True)
 
 
 # Campus map
@@ -255,11 +276,31 @@ SKILLSWAP_CANVAS_REFRESH_DAYS = 30
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    "default": {
-        "BACKEND": "django.core.mail.backends.console.EmailBackend",
-    },
-}
+# Set DJANGO_EMAIL_HOST to send real email over SMTP. Without it, messages
+# (including password-reset links) are printed to the server's log instead,
+# which is fine for development and a supervised demo.
+if os.environ.get("DJANGO_EMAIL_HOST"):
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": os.environ["DJANGO_EMAIL_HOST"],
+                "port": int(os.environ.get("DJANGO_EMAIL_PORT", "587")),
+                "username": os.environ.get("DJANGO_EMAIL_HOST_USER", ""),
+                "password": os.environ.get("DJANGO_EMAIL_HOST_PASSWORD", ""),
+                "use_tls": env_bool("DJANGO_EMAIL_USE_TLS", True),
+                "timeout": 10,
+            },
+        },
+    }
+else:
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.console.EmailBackend",
+        },
+    }
+DEFAULT_FROM_EMAIL = os.environ.get("DJANGO_DEFAULT_FROM_EMAIL", "SkillSwap <noreply@localhost>")
 
-MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
+# Password-reset links expire after this many seconds (Django's default is
+# 3 days). They also stop working as soon as the password changes.
+PASSWORD_RESET_TIMEOUT = 60 * 60 * 24

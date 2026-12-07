@@ -138,6 +138,12 @@ Course import is implemented in the `canvas` app. Decisions already made:
   SSL redirect, optional proxy header and HSTS) apply whenever debug is off.
 - New settings that differ between machines or hold secrets go in the environment and in
   `.env.example`, never as literals. Details: `docs/configuration.md`.
+- Production runs gunicorn (`deploy/skillswap.service`) behind a Cloudflare tunnel, with no
+  nginx: WhiteNoise serves static files and `SKILLSWAP_SERVE_MEDIA` serves uploads. Use
+  `CompressedStaticFilesStorage`, not the Manifest variant (it breaks tests without
+  `collectstatic`). Server checklist: `docs/deployment.md`.
+- Password reset is an emailed one-time token link (`login.views.reset_password_link`).
+  Never let a typed email address alone unlock `user_reset_password`.
 
 ## Working process
 

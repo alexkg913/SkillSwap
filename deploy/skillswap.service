@@ -1,0 +1,40 @@
+# systemd unit for SkillSwap behind a Cloudflare tunnel.
+#
+# Install (replace both placeholders first; see docs/deployment.md):
+#   sudo cp deploy/skillswap.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now skillswap
+#
+# Logs, including password-reset links while email is not configured:
+#   journalctl -u skillswap -f
+
+[Unit]
+Description=SkillSwap (gunicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# The account that owns the checkout. It needs write access to db.sqlite3
+# and media/ in the project directory.
+User=REPLACE_WITH_USER
+WorkingDirectory=REPLACE_WITH_PROJECT_DIR
+# Settings come from REPLACE_WITH_PROJECT_DIR/.env via python-dotenv.
+# Bound to localhost only: cloudflared is the sole way in, so the app is
+# never reachable directly from the network.
+ExecStart=REPLACE_WITH_PROJECT_DIR/.venv/bin/gunicorn SkillSwap.wsgi:application \
+    --bind 127.0.0.1:8000 \
+    --workers 3 \
+    --timeout 30 \
+    --access-logfile - \
+    --error-logfile -
+Restart=on-failure
+RestartSec=5
+
+# Basic hardening; the app only writes inside its own directory.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
