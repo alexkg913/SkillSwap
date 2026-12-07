@@ -162,7 +162,7 @@ class HeaderInboxLinkTests(TestCase):
 
 
 class InboxHeaderStyleTests(TestCase):
-    def test_inbox_uses_profile_header_navigation(self):
+    def test_inbox_uses_shared_site_header_navigation(self):
         user = get_user_model().objects.create_user(
             username="header-student", password="test-password"
         )
@@ -170,9 +170,9 @@ class InboxHeaderStyleTests(TestCase):
 
         response = self.client.get(reverse("inbox"))
 
-        self.assertContains(response, 'css/main_profile.css')
-        self.assertContains(response, '<header class="site-header">')
-        self.assertContains(response, 'class="main-nav" aria-label="Main navigation"')
+        # Messaging pages use the shared home/base.html header (commit 7bc64ad).
+        self.assertTemplateUsed(response, "home/base.html")
+        self.assertContains(response, '<nav aria-label="Main navigation">')
         self.assertContains(response, f'href="{reverse("user_profile:user_settings")}"')
         self.assertContains(response, 'class="account-menu__inbox"')
 

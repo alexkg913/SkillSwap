@@ -211,22 +211,13 @@ class CampusMapEventPayloadTests(TestCase):
         self.assertIsInstance(pin["latitude"], float)
         self.assertIsInstance(pin["longitude"], float)
 
-    def test_pin_payload_includes_the_event_id(self):
-        # Deliberate: client code needs it to reference an event back to the
-        # server. Safe because the event is already public here, and because
-        # the views that accept an id authorise independently.
-        event = self.make_event()
-        pin = self.payload()[0]
-        self.assertEqual(pin["id"], event.pk)
-        self.assertIsInstance(pin["id"], int)
-
     def test_pin_payload_exposes_no_private_fields(self):
         self.make_event()
         payload = self.payload()
         self.assertTrue(payload)
         for event in payload:
-            # The event pk is public (see serialize_event_for_map); account
-            # identifiers are not. The two assertions below are the real ones.
+            # Action ids live only in the server-rendered listings (see
+            # home.views.index), never in the public map JSON.
             for private in ("email", "host", "host_id", "id", "pk"):
                 self.assertNotIn(private, event)
             self.assertNotIn(self.host.email, json.dumps(event))
@@ -271,11 +262,10 @@ class CampusMapEventPayloadTests(TestCase):
                 self.assertEqual(
                     html.count('aria-pressed="false"'), 0 if expected else 2
                 )
-                self.assertIn("Unsave Event" if expected else "Save Event", html)
-                if expected:
-                    self.assertIn("Cancel RSVP", html)
-                else:
-                    self.assertNotIn("Cancel RSVP", html)
+                # Labels stay "SAVE" / "RSVP"; state is carried by
+                # aria-pressed and the active class asserted above.
+                self.assertIn(reverse("events:save", args=[event.pk]), html)
+                self.assertIn(reverse("events:rsvp", args=[event.pk]), html)
                 pin = json_script_payload(html, "map-events")[0]
                 for field in ("id", "is_saved", "is_going"):
                     self.assertNotIn(field, pin)
@@ -298,16 +288,13 @@ class CampusMapEventPayloadTests(TestCase):
             self.assertEqual(html.count('class="event-action-active"'), 1)
             self.assertEqual(html.count('aria-pressed="true"'), 1)
             self.assertEqual(html.count('aria-pressed="false"'), 1)
-            self.assertIn("Unsave Event" if saved else "Save Event", html)
-            self.assertEqual("Cancel RSVP" in html, going)
+            for name, state in (("events:save", saved), ("events:rsvp", going)):
+                form = html.split(f'action="{reverse(name, args=[event.pk])}"')[1].split("</form>")[0]
+                self.assertIn(f'aria-pressed="{str(state).lower()}"', form)
 
     def test_empty_state_is_explicit_in_the_listings_panel(self):
         html = self.client.get(reverse("home:index")).content.decode()
         self.assertIn("No upcoming tutoring events yet.", html)
-
-        self.assertNotIn("email", event)
-        self.assertNotIn("host_id", event)
-        self.assertNotIn("id", event)
 
 
 class HomeHeaderTests(TestCase):

@@ -32,7 +32,8 @@ class LoginTests(TestCase):
         self.assertEqual(self.client.session["_auth_user_id"], str(self.user.pk))
         profile = self.client.get(reverse("user_profile:profile"))
         self.assertTemplateUsed(profile, "user_profile/main_profile.html")
-        self.assertContains(profile, "Major: Computer Science")
+        self.assertContains(profile, '<span class="profile-major-label">Major:</span>', html=True)
+        self.assertContains(profile, '<span class="profile-major-value">Computer Science</span>', html=True)
 
     def test_signed_in_user_is_redirected_to_profile(self):
         self.client.force_login(self.user)
