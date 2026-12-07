@@ -153,3 +153,6 @@ AGENTS.md
 
 # Stale local DB snapshots (db.sqlite3.stale-bak and friends)
 *.stale-bak
+
+# collectstatic output
+staticfiles/

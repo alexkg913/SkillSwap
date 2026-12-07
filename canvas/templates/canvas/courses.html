@@ -1,0 +1,128 @@
+{% load static canvas_tags %}
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Canvas Courses | SkillSwap</title>
+        <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/4.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
+        <link rel="stylesheet" href="{% static 'css/user_settings.css' %}">
+        <link rel="stylesheet" href="{% static 'css/security_settings.css' %}">
+        <link rel="stylesheet" href="{% static 'user_profile/css/account_menu.css' %}">
+        <link rel="stylesheet" href="{% static 'user_profile/css/appearance_light.css' %}">
+        <link rel="stylesheet" href="{% static 'canvas/css/canvas.css' %}">
+        <script src="{% static 'user_profile/js/appearance.js' %}"></script>
+        <script src="{% static 'user_profile/js/account_menu.js' %}" defer></script>
+    </head>
+    <body>
+        <header class="site-header">
+            <a class="site-brand" href="/">SkillSwap</a>
+            {% include "user_profile/main_nav.html" %}
+            {% include "user_profile/pfp_quickdropdown.html" %}
+        </header>
+
+        <main class="settings-page">
+            <div class="settings-tabs" aria-label="Settings sections">
+                <a class="settings-tab" href="{% url 'user_profile:user_settings' %}"><i class="fi fi-rr-user" aria-hidden="true"></i> User Settings</a>
+                <a class="settings-tab" href="{% url 'user_profile:security_settings' %}"><i class="fi fi-rr-lock" aria-hidden="true"></i> Security Settings</a>
+                <a class="settings-tab settings-tab--active" href="{% url 'canvas:courses' %}" aria-current="page"><i class="fi fi-rr-book-alt" aria-hidden="true"></i> Canvas Courses</a>
+            </div>
+
+            <h1>Canvas Courses</h1>
+            <p class="settings-intro">Import your course list from Canvas to fill in your profile faster. Only you can see your imported courses.</p>
+
+            {% if messages %}
+                <div class="canvas-messages">
+                    {% for message in messages %}
+                        <p class="password-message canvas-message canvas-message--{{ message.tags }}" role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}">{{ message }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% canvas_refresh_reminder show_link=False %}
+
+            <section class="settings-section" aria-labelledby="import-heading">
+                <h2 id="import-heading"><i class="fi fi-rr-download" aria-hidden="true"></i> Import from Canvas</h2>
+                {% if not configured %}
+                    <p class="section-description" role="status">Canvas import isn't set up on this server yet. You can still add your classes by hand in <a href="{% url 'user_profile:user_settings' %}">User Settings</a>.</p>
+                {% else %}
+                    <ol class="section-description canvas-steps">
+                        <li>In Canvas, open <strong>Account &rsaquo; Settings</strong> and choose <strong>+ New Access Token</strong>. Give it a short expiration date.</li>
+                        <li>Copy the token and paste it below.</li>
+                        <li>After importing, you can delete the token in Canvas. SkillSwap doesn't keep it.</li>
+                    </ol>
+                    <form method="post" action="{% url 'canvas:import' %}" novalidate>
+                        {% csrf_token %}
+                        <div class="form-field{% if token_form.token.errors %} form-field--error{% endif %}">
+                            <label for="{{ token_form.token.id_for_label }}">{{ token_form.token.label }}</label>
+                            <input id="{{ token_form.token.id_for_label }}" name="token" type="password" autocomplete="off" spellcheck="false" aria-describedby="token-help" required>
+                            <p class="section-description" id="token-help">{{ token_form.token.help_text }}</p>
+                            {% if token_form.token.errors %}<div class="field-errors" role="alert">{{ token_form.token.errors }}</div>{% endif %}
+                        </div>
+                        <div class="settings-actions">
+                            <button class="primary-button" type="submit"><i class="fi fi-rr-download" aria-hidden="true"></i> {% if canvas_import %}Re-import courses{% else %}Import courses{% endif %}</button>
+                        </div>
+                    </form>
+                {% endif %}
+            </section>
+
+            <section class="settings-section" aria-labelledby="courses-heading">
+                <h2 id="courses-heading"><i class="fi fi-rr-book-alt" aria-hidden="true"></i> Your imported courses</h2>
+                {% if not canvas_import %}
+                    <p class="section-description">You haven't imported any courses yet.</p>
+                {% else %}
+                    <p class="section-description">Last imported {{ canvas_import.imported_at|date:"M j, Y, g:i A T" }}.</p>
+                    {% if not courses %}
+                        <p class="section-description">Canvas didn't list any courses for your account.</p>
+                    {% else %}
+                        <form method="post" action="{% url 'canvas:add_to_classes' %}" novalidate>
+                            {% csrf_token %}
+                            {% if add_form.non_field_errors %}<div class="form-errors" role="alert">{{ add_form.non_field_errors }}</div>{% endif %}
+                            <fieldset class="canvas-course-list">
+                                <legend>Courses from Canvas</legend>
+                                {% if add_form.courses.errors %}<div class="field-errors" role="alert">{{ add_form.courses.errors }}</div>{% endif %}
+                                <ul>
+                                    {% for course in courses %}
+                                        <li class="canvas-course">
+                                            {% if course.catalog_course_id and course.catalog_course.is_active %}
+                                                <input type="checkbox" name="courses" value="{{ course.pk }}" id="canvas-course-{{ course.pk }}">
+                                                <label for="canvas-course-{{ course.pk }}">
+                                            {% else %}
+                                                <span class="canvas-course__nocheck" aria-hidden="true"></span>
+                                                <span>
+                                            {% endif %}
+                                                <span class="canvas-course__name">{{ course.name }}</span>
+                                                <span class="canvas-course__meta">
+                                                    {% if course.term_name %}{{ course.term_name }} &middot; {% endif %}
+                                                    {% if course.concluded %}Ended{% else %}Current{% endif %}
+                                                    &middot;
+                                                    {% if course.catalog_course_id %}Matches {{ course.catalog_course_id }}{% else %}No catalog match{% endif %}
+                                                </span>
+                                            {% if course.catalog_course_id and course.catalog_course.is_active %}</label>{% else %}</span>{% endif %}
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            </fieldset>
+                            {% if has_matches %}
+                                <p class="section-description">Being enrolled in a course in Canvas doesn't mean you completed it. Only add courses you have finished.</p>
+                                <div class="form-field{% if add_form.confirm_completed.errors %} form-field--error{% endif %}">
+                                    <label class="canvas-confirm"><input type="checkbox" name="confirm_completed" required> {{ add_form.confirm_completed.label }}</label>
+                                    {% if add_form.confirm_completed.errors %}<div class="field-errors" role="alert">{{ add_form.confirm_completed.errors }}</div>{% endif %}
+                                </div>
+                                <div class="settings-actions">
+                                    <button class="primary-button" type="submit"><i class="fi fi-rr-add" aria-hidden="true"></i> Add selected to Classes Taken</button>
+                                </div>
+                            {% else %}
+                                <p class="section-description">None of these matched a course in the SkillSwap catalog. You can add classes by hand in <a href="{% url 'user_profile:user_settings' %}">User Settings</a>.</p>
+                            {% endif %}
+                        </form>
+                    {% endif %}
+                    <form method="post" action="{% url 'canvas:clear' %}" class="canvas-clear">
+                        {% csrf_token %}
+                        <button class="secondary-button" type="submit"><i class="fi fi-rr-trash" aria-hidden="true"></i> Remove imported courses</button>
+                    </form>
+                {% endif %}
+            </section>
+        </main>
+    </body>
+</html>

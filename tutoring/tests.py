@@ -1398,17 +1398,30 @@ class CourseTableMigrationTests(TransactionTestCase):
     """0002 turns course_code text into foreign keys without losing rows."""
 
     def targets(self, tutoring_migration):
-        """Every other app at its latest migration, tutoring at the one given."""
-        executor = MigrationExecutor(connection)
-        others = [node for node in executor.loader.graph.leaf_nodes() if node[0] != "tutoring"]
-        return others + [("tutoring", tutoring_migration)]
+        """Tutoring at the migration given; every other app at its latest
+        migration that does not need a later tutoring migration (or unapplied
+        entirely, e.g. canvas, whose first migration points at ``Course``)."""
+        graph = MigrationExecutor(connection).loader.graph
+        allowed = set(graph.forwards_plan(("tutoring", tutoring_migration)))
+        too_new = {node for node in graph.nodes if node[0] == "tutoring"} - allowed
+
+        targets = [("tutoring", tutoring_migration)]
+        for app in sorted({node[0] for node in graph.nodes} - {"tutoring"}):
+            usable = [
+                node for node in graph.nodes
+                if node[0] == app and not too_new.intersection(graph.forwards_plan(node))
+            ]
+            best = max(usable, key=lambda node: len(graph.forwards_plan(node)), default=None)
+            targets.append(best or (app, None))
+        return targets
 
     def migrate_to(self, tutoring_migration):
         targets = self.targets(tutoring_migration)
         executor = MigrationExecutor(connection)
         executor.migrate(targets)
         executor.loader.build_graph()
-        return executor.loader.project_state(targets).apps
+        # project_state() takes only real nodes, not (app, None) "unapplied".
+        return executor.loader.project_state([t for t in targets if t[1]]).apps
 
     def tearDown(self):
         # Leave the schema at the latest migration for the next test.

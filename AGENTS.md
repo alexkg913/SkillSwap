@@ -115,6 +115,30 @@ Decisions already made, so they do not need relitigating:
   times are rejected rather than guessed.
 - Current state, decisions, and known rough edges: `docs/find-a-tutor-notes.md`.
 
+### Canvas
+
+Course import is implemented in the `canvas` app. Decisions already made:
+
+- **Personal access tokens, used once and never stored** (no OAuth developer key from FSC).
+  Do not persist the token in the database, session, or logs.
+- `canvas/client.py` is the only code that talks to Canvas (stdlib `urllib`, no models).
+  Business rules live in `canvas/services.py`. Tests mock HTTP with a fake opener.
+- `SKILLSWAP_CANVAS_BASE_URL` (env, default `https://flsouthern.instructure.com`) must be a
+  bare `https://` origin. Empty means the feature is shown as unavailable.
+- Imported courses are private to the importer and are not proof of completion. They reach
+  *Classes Taken* only on explicit student confirmation.
+- Details and open items: `docs/canvas-integration-notes.md`.
+
+### Configuration
+
+- Settings read the environment, with `python-dotenv` loading a git-ignored `.env` file. Real
+  environment variables take precedence. `.env.example` lists every variable with placeholders.
+- `DJANGO_SECRET_KEY` is required everywhere; settings raise `ImproperlyConfigured` without
+  it. `DJANGO_DEBUG` defaults to **false**. Production security settings (secure cookies,
+  SSL redirect, optional proxy header and HSTS) apply whenever debug is off.
+- New settings that differ between machines or hold secrets go in the environment and in
+  `.env.example`, never as literals. Details: `docs/configuration.md`.
+
 ## Working process
 
 1. Read applicable instructions, inspect the working tree, and identify the code related to the request.

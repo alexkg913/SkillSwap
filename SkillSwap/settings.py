@@ -13,20 +13,68 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Local configuration. Copy .env.example to .env (which git ignores) and fill
+# it in. Variables already set in the real environment win over the file, so
+# a host's own settings always take precedence.
+load_dotenv(BASE_DIR / ".env")
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-a+pe5utn5yz7a!^wm&)va7r1$bbd2@!@j2h8hp1-4i_48p%8_)"
+def env_bool(name, default=False):
+    value = os.environ.get(name)
+    if value is None or not value.strip():
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
 
-ALLOWED_HOSTS = []
+def env_list(name):
+    return [item.strip() for item in os.environ.get(name, "").split(",") if item.strip()]
+
+
+# Deployment checklist: https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
+
+# Off unless explicitly turned on, so a deployment that forgets the variable
+# never shows debug pages. Local development sets DJANGO_DEBUG=true in .env.
+DEBUG = env_bool("DJANGO_DEBUG", False)
+
+# Required everywhere, including development. The key that used to be
+# hardcoded here is in git history and must never be used again.
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY is not set. Copy .env.example to .env and follow "
+        "the instructions in it."
+    )
+
+# Comma-separated, e.g. "skillswap.example.com". With DEBUG on and this empty,
+# Django allows localhost only.
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
+
+# Comma-separated full origins, e.g. "https://skillswap.example.com". Needed
+# when the site is served over HTTPS behind a proxy or on a non-default host.
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+
+if not DEBUG:
+    # Cookies only travel over HTTPS.
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    # Redirect http:// to https://. Turn off only if the host already does it
+    # and the redirect loops.
+    SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", True)
+    # Set when a proxy/load balancer terminates TLS and sends
+    # X-Forwarded-Proto. Leaving it off behind such a proxy causes a
+    # redirect loop; turning it on without one lets clients spoof HTTPS.
+    if env_bool("DJANGO_BEHIND_HTTPS_PROXY", False):
+        SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    # HSTS makes browsers refuse plain HTTP for this many seconds. Start at
+    # 0 (off) and raise it once HTTPS is confirmed working; it can't be
+    # undone for visitors who already received it.
+    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_SECURE_HSTS_SECONDS", "0"))
 
 
 # Application definition
@@ -44,6 +92,7 @@ INSTALLED_APPS = [
     "messaging",
     "events",
     "tutoring",
+    "canvas",
 
 ]
 
@@ -132,6 +181,9 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = "static/"
+# Where `manage.py collectstatic` gathers files for the web server to serve
+# when DEBUG is off. Not committed.
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # User-uploaded files, such as profile avatars and banners.
 MEDIA_URL = "/media/"
@@ -179,6 +231,25 @@ SKILLSWAP_MAP_DEFAULT_ZOOM = 16
 # 0.0015 degrees (~150 m) so pins on bordering sidewalks and parking lots
 # still validate. Used for server-side validation of submitted event pins.
 SKILLSWAP_CAMPUS_BBOX = (28.0262, -81.9526, 28.0352, -81.9393)
+
+
+# Canvas LMS course import
+# https://canvas.instructure.com/doc/api/courses.html
+#
+# The origin of FSC's Canvas instance. Must be a bare https:// origin with no
+# path. Set the variable to an empty string to turn import off; the Canvas
+# page then says import isn't available and the rest of the site is
+# unaffected. Students paste a personal access token for each import; it is
+# sent only to this host and never stored, so there is no Canvas secret here.
+SKILLSWAP_CANVAS_BASE_URL = os.environ.get(
+    "SKILLSWAP_CANVAS_BASE_URL",
+    "https://flsouthern.instructure.com",
+)
+# Seconds to wait on each Canvas request before reporting Canvas unavailable.
+SKILLSWAP_CANVAS_TIMEOUT = 10
+# Days after an import before the student is reminded to re-import. Tokens
+# are not stored, so SkillSwap cannot refresh courses on its own.
+SKILLSWAP_CANVAS_REFRESH_DAYS = 30
 
 
 # Email

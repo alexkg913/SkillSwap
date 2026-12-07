@@ -1,0 +1,87 @@
+.canvas-steps {
+    padding-left: 1.25rem;
+}
+
+.canvas-steps li + li {
+    margin-top: 0.25rem;
+}
+
+.canvas-course-list {
+    border: 0;
+    margin: 0 0 1rem;
+    padding: 0;
+}
+
+.canvas-course-list legend {
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+}
+
+.canvas-course-list ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.canvas-course {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid rgba(127, 127, 127, 0.25);
+}
+
+.canvas-course input[type="checkbox"] {
+    margin-top: 0.2rem;
+    width: 1.1rem;
+    height: 1.1rem;
+    flex: none;
+}
+
+.canvas-course__nocheck {
+    width: 1.1rem;
+    flex: none;
+}
+
+.canvas-course__name {
+    display: block;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.canvas-course__meta {
+    display: block;
+    font-size: 0.9rem;
+    opacity: 0.8;
+}
+
+.canvas-confirm {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    font-weight: 600;
+}
+
+.canvas-clear {
+    margin-top: 1rem;
+}
+
+.canvas-message--error {
+    font-weight: 600;
+}
+
+.canvas-reminder {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+    flex-wrap: wrap;
+    margin: 0 0 1rem;
+    padding: 0.6rem 0.8rem;
+    border-left: 4px solid currentColor;
+    border-radius: 4px;
+    background: rgba(127, 127, 127, 0.12);
+}
+
+.canvas-reminder a {
+    font-weight: 600;
+}

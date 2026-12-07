@@ -1,0 +1,7 @@
+{% if canvas_import %}
+<p class="canvas-reminder" role="status">
+    <i class="fi fi-rr-time-past" aria-hidden="true"></i>
+    Your Canvas courses were last imported {{ days }} day{{ days|pluralize }} ago.
+    {% if show_link %}<a href="{% url 'canvas:courses' %}">Re-import from Canvas</a> to keep them current.{% else %}Re-import below to keep them current.{% endif %}
+</p>
+{% endif %}
