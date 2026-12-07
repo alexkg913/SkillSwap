@@ -41,6 +41,22 @@ class SettingsHeaderAvatarTests(TestCase):
         self.assertContains(response, 'class="account-menu__trigger"')
         self.assertContains(response, '<span aria-hidden="true">T</span>')
 
+    def test_image_controls_do_not_show_stored_filenames(self):
+        Profile.objects.create(
+            user=self.user,
+            avatar="profiles/avatars/private-avatar.png",
+            banner_picture="profiles/banners/private-banner.png",
+        )
+
+        response = self.client.get(reverse("user_profile:user_settings"))
+
+        self.assertContains(response, "Upload avatar")
+        self.assertContains(response, "Upload banner")
+        self.assertContains(response, 'name="avatar-clear"')
+        self.assertContains(response, 'name="banner_picture-clear"')
+        self.assertNotContains(response, ">profiles/avatars/private-avatar.png</a>")
+        self.assertNotContains(response, ">profiles/banners/private-banner.png</a>")
+
 
 class ProfileHeaderAvatarTests(TestCase):
     def setUp(self):

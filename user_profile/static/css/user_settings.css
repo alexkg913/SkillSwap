@@ -193,7 +193,7 @@ h1 {
 
 .image-settings {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: 160px minmax(0, 1fr) auto;
     gap: 1rem;
     align-items: center;
     padding-bottom: 1.5rem;
@@ -227,8 +227,74 @@ h1 {
     font-size: .85rem;
 }
 
+.avatar-upload,
 .banner-upload {
-    grid-column: 2;
+    grid-column: 3;
+    justify-self: end;
+}
+
+.image-upload-controls {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    flex-wrap: wrap;
+}
+
+.form-field .image-upload-input,
+.form-field .image-remove-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+}
+
+.image-upload-button,
+.image-remove-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: .6rem 1rem;
+    border-radius: .5rem;
+    background: var(--surface-raised);
+    color: var(--text);
+    cursor: pointer;
+}
+
+.form-field .image-upload-controls .image-remove-button {
+    width: 44px;
+    padding: 0;
+    background: #f15b60;
+    color: #101923;
+}
+
+.image-remove-button .fi {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    line-height: 1;
+}
+
+.image-remove-input:checked + .image-remove-button {
+    outline: 3px solid var(--accent);
+}
+
+.image-upload-input:focus-visible + .image-upload-button,
+.image-remove-input:focus-visible + .image-remove-button {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 3px;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
 }
 
 .image-copy h3 {
@@ -477,8 +543,10 @@ select:focus-visible {
         grid-template-columns: 1fr;
     }
 
+    .avatar-upload,
     .banner-upload {
         grid-column: auto;
+        justify-self: start;
     }
 
     .email-card {

@@ -51,6 +51,8 @@
                         <div class="image-copy">
                             <h3><i class="fi fi-rr-camera" aria-hidden="true"></i> Change your avatar</h3>
                             <p>Use a square JPG, JPEG, or PNG image at least 300 × 300 pixels.</p>
+                        </div>
+                        <div class="avatar-upload">
                             {% include "user_profile/field.html" with field=form.avatar hide_label=True %}
                         </div>
                         <div class="image-preview image-preview--banner">
@@ -60,8 +62,11 @@
                                 <span>Banner</span>
                             {% endif %}
                         </div>
+                        <div class="image-copy">
+                            <h3>Banner picture</h3>
+                        </div>
                         <div class="banner-upload">
-                            {% include "user_profile/field.html" with field=form.banner_picture hide_label=False %}
+                            {% include "user_profile/field.html" with field=form.banner_picture hide_label=True %}
                         </div>
                     </div>
 
