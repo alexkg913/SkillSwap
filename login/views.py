@@ -8,7 +8,10 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.contrib.auth.password_validation import validate_password
 
-from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm
+from django.contrib.auth.tokens import default_token_generator
+from django.utils.encoding import force_str
+from django.utils.http import urlsafe_base64_decode
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
@@ -261,31 +264,67 @@ def register_profile(request):
     return render(request, "login/user_register_profile.html", {"form": form})
 
 def forgot_pwd_page(request):
+    """Email a one-time reset link to the address, if it has an account.
+
+    The response is the same whether or not the address is registered, so the
+    page can't be used to find out who has an account. Proving control of the
+    inbox (by opening the link) is what unlocks the reset page; typing an
+    address alone never does.
+    """
     form = ForgotEmailForm(
         request.POST if request.method == "POST" else None
     )
 
     if request.method == "POST" and form.is_valid():
-        User = get_user_model()
-
-        try:
-            user = User.objects.get(
-                email=form.cleaned_data["email"],
-                is_active=True,
+        reset_form = PasswordResetForm({"email": form.cleaned_data["email"]})
+        if reset_form.is_valid():
+            # Sends nothing for unknown or inactive addresses. Send failures
+            # are logged by Django rather than raised.
+            reset_form.save(
+                request=request,
+                use_https=request.is_secure(),
+                token_generator=default_token_generator,
+                subject_template_name="login/password_reset_subject.txt",
+                email_template_name="login/password_reset_email.txt",
             )
-
-        # This will changed to prevent knowledge of valid email in the database,
-        # I'm choosing to make it like this for simplicity.
-        except User.DoesNotExist:
-            form.add_error(
-                "email",
-                "There is no active account with that email.",
-            )
-        else:
-            request.session["password_reset_user_id"] = str(user.pk)
-            return redirect("user_reset_password")
+        return render(
+            request,
+            "login/forgot_pwd.html",
+            {"form": ForgotEmailForm(), "sent": True},
+        )
 
     return render(request, "login/forgot_pwd.html", {"form": form})
+
+
+@never_cache
+def reset_password_link(request, uidb64, token):
+    """Check an emailed reset link, then hand off to the reset page.
+
+    The token is tied to the user's current password hash and last login, so
+    it stops working once the password changes or it expires
+    (PASSWORD_RESET_TIMEOUT). It is moved into the session and the browser is
+    redirected, so the token doesn't linger in the address bar or history.
+    """
+    User = get_user_model()
+    try:
+        user = User.objects.get(
+            pk=force_str(urlsafe_base64_decode(uidb64)),
+            is_active=True,
+        )
+    except (TypeError, ValueError, OverflowError, ValidationError, User.DoesNotExist):
+        user = None
+
+    if user is None or not default_token_generator.check_token(user, token):
+        request.session.pop("password_reset_user_id", None)
+        return render(
+            request,
+            "login/forgot_pwd.html",
+            {"form": ForgotEmailForm(), "link_invalid": True},
+            status=400,
+        )
+
+    request.session["password_reset_user_id"] = str(user.pk)
+    return redirect("user_reset_password")
 
 
 @sensitive_post_parameters("password", "password_confirm")

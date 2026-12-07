@@ -19,10 +19,16 @@
            <section class="login-general">
                <h1>Reset Your Password</h1>
 
+               {% if sent %}
+                   <p role="status">If an account uses that email, we've sent it a link to reset your password. The link works once and expires in 24 hours. Check your spam folder if it doesn't arrive.</p>
+               {% elif link_invalid %}
+                   <p role="alert">That reset link is invalid, already used, or expired. Enter your email to get a new one.</p>
+               {% else %}
+                   <p>Enter your account's email and we'll send you a link to reset your password.</p>
+               {% endif %}
+
                <form method="POST" action="{% url 'user_forgot_pwd' %}">
                    {% csrf_token %}
-
-                   {{ form.email.errors }}
 
                    <div class="form-group">
                        <label for="email">EMAIL</label>
@@ -40,7 +46,7 @@
                    </div>
 
                    <button type="submit" class="login-button">
-                       Change Password
+                       Send Reset Link
                    </button>
                </form>
 

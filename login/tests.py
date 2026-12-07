@@ -1,4 +1,7 @@
+import re
+
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.test import Client, TestCase
 from django.urls import reverse
 
@@ -211,34 +214,52 @@ class ForgotPasswordTests(TestCase):
         self.client.get(url)
         return self.client.cookies["csrftoken"].value
 
-    def test_existing_email_redirects_to_password_reset(self):
+    def request_reset(self, email):
         url = reverse("user_forgot_pwd")
-        response = self.client.post(url, {
-            "email": self.user.email,
+        return self.client.post(url, {
+            "email": email,
             "csrfmiddlewaretoken": self._csrf(url),
         })
-        self.assertRedirects(response, reverse("user_reset_password"))
-        self.assertEqual(
-            self.client.session["password_reset_user_id"],
-            str(self.user.pk),
+
+    def emailed_link(self):
+        self.assertEqual(len(mail.outbox), 1)
+        match = re.search(r"https?://[^/\s]+(/\S+)", mail.outbox[0].body)
+        self.assertIsNotNone(match)
+        return match.group(1)
+
+    def test_known_email_gets_a_link_but_no_reset_access(self):
+        response = self.request_reset(self.user.email)
+
+        self.assertContains(response, "If an account uses that email")
+        self.assertEqual(mail.outbox[0].to, [self.user.email])
+        # Typing an address alone must never unlock the reset page.
+        self.assertNotIn("password_reset_user_id", self.client.session)
+        self.assertRedirects(
+            self.client.get(reverse("user_reset_password")),
+            reverse("user_forgot_pwd"),
         )
 
-    def test_unknown_email_does_not_redirect_or_set_reset_session(self):
-        url = reverse("user_forgot_pwd")
-        response = self.client.post(url, {
-            "email": "missing@example.com",
-            "csrfmiddlewaretoken": self._csrf(url),
-        })
+    def test_unknown_email_gets_the_same_response_and_no_email(self):
+        response = self.request_reset("missing@example.com")
+
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "There is no active account")
+        self.assertContains(response, "If an account uses that email")
+        self.assertNotContains(response, "There is no active account")
+        self.assertEqual(mail.outbox, [])
         self.assertNotIn("password_reset_user_id", self.client.session)
 
-    def test_reset_password_updates_password_and_returns_to_login(self):
-        email_url = reverse("user_forgot_pwd")
-        self.client.post(email_url, {
-            "email": self.user.email,
-            "csrfmiddlewaretoken": self._csrf(email_url),
-        })
+    def test_inactive_account_gets_no_email(self):
+        self.user.is_active = False
+        self.user.save()
+        self.request_reset(self.user.email)
+        self.assertEqual(mail.outbox, [])
+
+    def test_emailed_link_resets_password_once(self):
+        self.request_reset(self.user.email)
+        link = self.emailed_link()
+
+        response = self.client.get(link)
+        self.assertRedirects(response, reverse("user_reset_password"))
 
         reset_url = reverse("user_reset_password")
         response = self.client.post(reset_url, {
@@ -246,11 +267,29 @@ class ForgotPasswordTests(TestCase):
             "password_confirm": "New-pass-123!",
             "csrfmiddlewaretoken": self._csrf(reset_url),
         })
-
         self.assertRedirects(response, reverse("login"))
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("New-pass-123!"))
         self.assertNotIn("password_reset_user_id", self.client.session)
+
+        # The same link is dead once the password has changed.
+        response = self.client.get(link)
+        self.assertEqual(response.status_code, 400)
+        self.assertContains(response, "invalid, already used, or expired", status_code=400)
+        self.assertNotIn("password_reset_user_id", self.client.session)
+
+    def test_tampered_or_malformed_links_are_rejected(self):
+        self.request_reset(self.user.email)
+        link = self.emailed_link()
+        uidb64, token = link.rstrip("/").split("/")[-2:]
+        for bad in (
+            reverse("user_reset_password_link", args=[uidb64, token[:-1] + ("x" if token[-1] != "x" else "y")]),
+            reverse("user_reset_password_link", args=["not-base64", token]),
+            reverse("user_reset_password_link", args=["bm90LWEtdXVpZA", token]),
+        ):
+            with self.subTest(link=bad):
+                self.assertEqual(self.client.get(bad).status_code, 400)
+                self.assertNotIn("password_reset_user_id", self.client.session)
 
     def test_reset_page_requires_verified_email_session(self):
         response = self.client.get(reverse("user_reset_password"))

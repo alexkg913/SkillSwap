@@ -14,5 +14,10 @@ urlpatterns = [
 
     path("user_forgot_password/", views.forgot_pwd_page, name="user_forgot_pwd"),
     path("user_reset_password/", views.reset_password_page, name="user_reset_password"),
+    path(
+        "user_reset_password/<uidb64>/<token>/",
+        views.reset_password_link,
+        name="user_reset_password_link",
+    ),
 
 ]
