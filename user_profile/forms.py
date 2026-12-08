@@ -79,6 +79,18 @@ FSC_CLUB_CHOICES = [
         "Greek Life: Pi Kappa Phi",
         "Greek Life: Sigma Chi",
         "Greek Life: Theta Chi",
+        "Board Game Lunch",
+        "Kyle's Monkeys",
+        "Chris Haynes Haters Club",
+        "Yappers Club",
+        "Anti-Anti Club",
+        "Anti-Anthropic Club",
+        "Claude Supreme Leader Club",
+        "NoDrinkableWaterBy2030 Club",
+        "Snorkel Club",
+        "Southern Select Club",
+        "Career Services",
+        "Community Service Volunteers Club",
     ]
 ]
 
