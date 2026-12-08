@@ -10,6 +10,10 @@ from .club_catalog import club_names, suggested_clubs
 from .skill_catalog import skill_lookup, suggested_skills
 
 
+class ProfileImageInput(forms.ClearableFileInput):
+    template_name = "user_profile/widgets/profile_image_input.html"
+
+
 TIMEZONE_CHOICES = [
     ("UTC", "UTC (UTC+0)"),
     ("EST", "EST (UTC-5)"),
@@ -158,6 +162,10 @@ class ProfileForm(forms.ModelForm):
             "slack",
             "twitter",
         ]
+        widgets = {
+            "avatar": ProfileImageInput(attrs={"accept": "image/*"}),
+            "banner_picture": ProfileImageInput(attrs={"accept": "image/*"}),
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
