@@ -29,6 +29,8 @@ from .course_import import read_catalog_file, sync_courses
 from .models import (
     SESSION_MINUTES,
     Course,
+    TutorApplication,
+    TutorApplicationCourse,
     TutorAvailability,
     TutorCourse,
     TutoringSession,
@@ -50,6 +52,23 @@ def make_user(email, *, is_tutor=False, first_name="", last_name=""):
         first_name=first_name,
         last_name=last_name,
     )
+
+
+def approve_courses(user, *codes):
+    """Record an approved tutor request for ``codes``, as an admin would.
+
+    Approval is what lets a tutor offer a course on the setup page.
+    """
+    application = TutorApplication.objects.create(
+        applicant=user, status=TutorApplication.Status.APPROVED,
+        reviewed_at=timezone.now(),
+    )
+    for code in codes:
+        TutorApplicationCourse.objects.create(
+            application=application, course_id=code,
+            canvas_course_name=code, canvas_imported_at=timezone.now(),
+        )
+    return application
 
 
 def at(hour, *, days=1, minutes=0):
@@ -375,6 +394,7 @@ class RoleAccessTests(TestCase):
 class TutorSetupTests(TestCase):
     def setUp(self):
         self.tutor = make_user("tutor@example.edu", is_tutor=True)
+        approve_courses(self.tutor, COURSE, OTHER_COURSE)
         self.client.force_login(self.tutor)
 
     def test_tutor_saves_and_replaces_their_courses(self):
@@ -400,16 +420,15 @@ class TutorSetupTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(TutorCourse.objects.exists())
 
-    def test_the_page_does_not_ship_the_whole_catalog(self):
-        """The picker searches; it does not render ~960 options."""
+    def test_the_page_lists_only_approved_courses(self):
+        """Checkboxes for approved courses, not the ~960-course catalog."""
         response = self.client.get(reverse("tutoring:setup"))
 
-        self.assertContains(response, 'class="course-picker')
-        self.assertContains(response, 'data-search-url="%s"'
-                            % reverse("tutoring:course_options"))
-        # A rendered catalog would show up as a wall of <option> elements.
-        self.assertLess(response.content.count(b"<option"), 10)
+        self.assertEqual(response.content.count(b'name="course_codes"'), 2)
+        self.assertContains(response, 'value="%s"' % COURSE)
+        self.assertContains(response, 'value="%s"' % OTHER_COURSE)
         self.assertNotContains(response, "Advanced Auditing")
+        self.assertNotContains(response, 'class="course-picker')
 
     def test_window_must_end_after_it_starts(self):
         local = timezone.localtime(at(10))
@@ -1032,27 +1051,33 @@ class CoursePickerMarkupTests(TestCase):
 
         self.assertLess(len(response.content), 20000)
 
-    def test_setup_page_renders_the_multi_select_picker(self):
-        self.client.force_login(make_user("tutor@example.edu", is_tutor=True))
+    def test_setup_page_has_no_catalog_picker(self):
+        """Tutors choose from their approved courses, so nothing to search."""
+        tutor = make_user("tutor@example.edu", is_tutor=True)
+        approve_courses(tutor, COURSE)
+        self.client.force_login(tutor)
 
         response = self.client.get(reverse("tutoring:setup"))
 
-        self.assertContains(response, 'data-mode="multi"')
-        self.assertContains(response, 'class="course-picker__chips"')
+        self.assertNotContains(response, 'data-mode="multi"')
+        self.assertNotContains(response, "tutoring/js/course_search.js")
+        self.assertContains(response, 'type="checkbox" name="course_codes"')
 
-    def test_already_chosen_courses_render_as_chips(self):
+    def test_already_chosen_courses_are_ticked(self):
         tutor = make_user("tutor@example.edu", is_tutor=True)
+        approve_courses(tutor, COURSE, OTHER_COURSE)
         TutorCourse.objects.create(tutor=tutor, course_id=COURSE)
         self.client.force_login(tutor)
 
         response = self.client.get(reverse("tutoring:setup"))
 
-        self.assertContains(response, 'data-code="%s"' % COURSE)
         self.assertContains(response, "Elementary Statistics")
-        # The hidden input is what actually submits the value.
-        self.assertContains(
-            response, '<input type="hidden" name="course_codes" value="%s"' % COURSE
+        self.assertEqual(
+            response.context["form"]["course_codes"].value(), [COURSE]
         )
+        html = response.content.decode()
+        self.assertRegex(html, r'value="%s" id="id_course_codes_\d+" checked' % COURSE)
+        self.assertNotRegex(html, r'value="%s" id="id_course_codes_\d+" checked' % OTHER_COURSE)
 
     def test_a_chosen_course_is_shown_in_the_box_when_the_page_re_renders(self):
         """A validation error must not silently drop the chosen course."""
@@ -1091,7 +1116,10 @@ class CoursePickerMarkupTests(TestCase):
         self.assertTrue(response.context["form"].errors)
 
     def test_a_tutor_cannot_save_a_graduate_course(self):
-        self.client.force_login(make_user("tutor@example.edu", is_tutor=True))
+        tutor = make_user("tutor@example.edu", is_tutor=True)
+        # Even an approval for a graduate course does not make it offerable.
+        approve_courses(tutor, "ACC 6200")
+        self.client.force_login(tutor)
 
         response = self.client.post(reverse("tutoring:setup"),
                                     {"course_codes": ["ACC 6200"]})
@@ -1113,6 +1141,7 @@ class CoursePickerMarkupTests(TestCase):
 
     def test_a_blank_value_alongside_a_real_one_is_ignored(self):
         tutor = make_user("tutor2@example.edu", is_tutor=True)
+        approve_courses(tutor, COURSE)
         self.client.force_login(tutor)
 
         response = self.client.post(reverse("tutoring:setup"),
@@ -1157,6 +1186,7 @@ class CourseManagementTests(TestCase):
 
     def test_a_new_course_can_be_offered_and_found(self):
         Course.objects.create(code="CSC 4998", title="Capstone Workshop")
+        approve_courses(self.tutor, "CSC 4998")
         self.client.force_login(self.tutor)
 
         response = self.client.post(reverse("tutoring:setup"),
@@ -1213,6 +1243,7 @@ class CourseManagementTests(TestCase):
         self.assertFalse(TutoringSession.objects.exists())
 
     def test_a_tutor_cannot_newly_offer_a_retired_course(self):
+        approve_courses(self.tutor, COURSE)
         self.retire()
         self.client.force_login(self.tutor)
 
@@ -1222,14 +1253,15 @@ class CourseManagementTests(TestCase):
         self.assertFalse(TutorCourse.objects.exists())
 
     def test_a_retired_offer_drops_off_the_setup_page_and_the_next_save(self):
+        approve_courses(self.tutor, COURSE, OTHER_COURSE)
         TutorCourse.objects.create(tutor=self.tutor, course_id=COURSE)
         TutorCourse.objects.create(tutor=self.tutor, course_id=OTHER_COURSE)
         self.retire()
         self.client.force_login(self.tutor)
 
         page = self.client.get(reverse("tutoring:setup"))
-        self.assertNotContains(page, 'data-code="%s"' % COURSE)
-        self.assertContains(page, 'data-code="%s"' % OTHER_COURSE)
+        self.assertNotContains(page, 'value="%s"' % COURSE)
+        self.assertContains(page, 'value="%s"' % OTHER_COURSE)
 
         self.client.post(reverse("tutoring:setup"), {"course_codes": [OTHER_COURSE]})
         self.assertEqual(

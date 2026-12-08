@@ -420,6 +420,7 @@ main {
 }
 
 .field input[type="text"],
+.field input[type="number"],
 .field input[type="datetime-local"],
 .field select,
 .field textarea {
@@ -734,30 +735,95 @@ footer {
     outline-offset: 2px;
 }
 
+/* Save / RSVP on an event card. Same pill shapes as the site's other
+   actions: outlined when off, filled when on (see .form-cancel and
+   .event-form__submit). Dark mode lives in appearance_dark.css. */
+/* Buttons wrap within the left column; the RSVP count stays bottom-right. */
 .event-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+
+.event-actions__buttons {
   display: flex;
-  flex-direction: row;
-  gap: 1px;
-  padding: 3px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
-.event-action-default{
-  padding: 3px;
-  margin-top: 5px;
-  border-radius: 8px;
-  border-color: white;
-  background: rgb(187, 224, 238);
-  font-weight: bold;
-  color: darkslategray;
+
+.event-actions__buttons form {
+  display: contents;
 }
+
+.event-action-default,
 .event-action-active {
-  margin-top: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 6px 16px;
+  border: 1px solid #026b9e;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.event-action-default {
+  background: transparent;
+  color: #026b9e;
+}
+
+.event-action-active {
+  background: #026b9e;
   color: #fff;
-  background: linear-gradient(180deg, var(--aqua), var(--leaf-green));
-  border-color: var(--leaf-green);
-  padding: 3px;
-  border-radius: 8px;
-  font-weight: bold;
-  
+}
+
+.event-action-default:hover {
+  background: rgba(2, 107, 158, 0.1);
+  transform: translateY(-1px);
+}
+
+.event-action-active:hover {
+  background: #014d76;
+  transform: translateY(-1px);
+}
+
+.event-action-default:focus-visible,
+.event-action-active:focus-visible {
+  outline: 3px solid var(--deep-blue);
+  outline-offset: 2px;
+}
+
+.event-action-default:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: transparent;
+  transform: none;
+}
+
+/* RSVP count, bottom right of the card: "3/10". */
+.event-capacity {
+  justify-self: end;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dark);
+}
+
+.event-capacity--full {
+  border-color: #a3341f;
+  color: #a3341f;
 }
 
 .saved-events{
@@ -877,3 +943,203 @@ footer {
   border-radius: 4px;
   border: 1px solid var(--glass-border)
 }
+
+/* "See more details" popup (native popover, top layer).
+
+   Styled after the account menu dropdown (account_menu.css): same panel,
+   identity row, divider-separated sections and colours, so it reads as part
+   of the same interface. Light by default like the rest of the home page;
+   dark mode lives in appearance_dark.css. */
+.event-details {
+  /* Pinned to the viewport centre. Explicit because the global reset at the
+     top of this file zeroes the margin the browser uses to centre popovers. */
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(420px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 20px;
+  border: 1px solid rgba(2, 107, 158, 0.35);
+  border-radius: 12px;
+  background: #f0faff;
+  color: #1a3c4d;
+  box-shadow: 0 12px 32px rgba(2, 60, 90, 0.25);
+  font-family: "Segoe UI", "Trebuchet MS", Helvetica, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.event-details::backdrop {
+  background: rgba(10, 35, 50, 0.25);
+}
+
+/* Light blur behind the open popup. backdrop-filter on ::backdrop is
+   unreliable across browsers, so the page content itself is blurred instead:
+   every element that neither is nor contains the open popup, but whose parent
+   contains it. That blurs each off-path subtree exactly once and never the
+   popup or its ancestors. */
+:is(body, body *):has(.event-details:popover-open) > :not(:has(.event-details:popover-open)):not(.event-details:popover-open) {
+  filter: blur(3px);
+  transition: filter 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(body, body *):has(.event-details:popover-open) > :not(:has(.event-details:popover-open)):not(.event-details:popover-open) {
+    transition: none;
+  }
+}
+
+/* Header: badge, title and time, close -- the account menu's identity row. */
+.event-details__identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 16px;
+}
+
+.event-details__identity > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.event-details__badge {
+  display: grid;
+  place-items: center;
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  border: 1px solid #026b9e;
+  border-radius: 50%;
+  background: #e0f4ff;
+  color: #026b9e;
+  font-size: 1.35rem;
+}
+
+.event-details__badge .fi,
+.event-details__close .fi,
+.event-details__facts .fi {
+  margin: 0;
+}
+
+.event-details__title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.event-details__subtitle {
+  display: block;
+  color: #385c70;
+  font-size: 0.95rem;
+}
+
+.event-details__close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  align-self: flex-start;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+
+.event-details__close:hover {
+  background: #d2edfb;
+}
+
+.event-details__close:focus-visible {
+  outline: 3px solid #026b9e;
+  outline-offset: 2px;
+}
+
+/* Facts: one row per item, icon + small label + full-size value. */
+.event-details__facts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 10px 0;
+  list-style: none;
+  border-top: 1px solid rgba(2, 107, 158, 0.25);
+}
+
+.event-details__facts li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 6px;
+}
+
+.event-details__facts li > .fi {
+  flex: none;
+  width: 1.25em;
+  margin-top: 0.2em;
+  color: #026b9e;
+  font-size: 1.05rem;
+}
+
+.event-details__facts li > div {
+  min-width: 0;
+}
+
+.event-details__facts li span:last-child {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.event-details__label {
+  display: block;
+  color: #385c70;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The tutor's own notes: same icon + text columns as the rows above, so all
+   the text starts at one left edge. */
+.event-details__body {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 8px 0;
+  border-top: 1px solid rgba(2, 107, 158, 0.25);
+}
+
+.event-details__body > .fi {
+  flex: none;
+  width: 1.25em;
+  margin: 0.2em 0 0;
+  color: #026b9e;
+  font-size: 1.05rem;
+}
+
+.event-details__body > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.event-details__body .event-details__label {
+  margin-bottom: 4px;
+}
+
+.event-details__body p {
+  overflow-wrap: anywhere;
+}
+
+.event-details__empty {
+  color: #385c70;
+  font-style: italic;
+}
+

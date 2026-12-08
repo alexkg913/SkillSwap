@@ -8,6 +8,8 @@ from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from tutoring.models import TutorApplication, TutorApplicationCourse
+
 from .forms import TutoringEventForm
 from .models import CampusLocation, EventInteraction, TutoringEvent
 
@@ -15,6 +17,34 @@ User = get_user_model()
 
 # Inside SKILLSWAP_CAMPUS_BBOX; Roux Library's seeded centroid.
 ON_CAMPUS = ("28.032497", "-81.948901")
+
+
+def approve_courses(user, *codes):
+    """Approve ``user`` to tutor ``codes`` (default MAT 2022), as an admin would."""
+    application = TutorApplication.objects.create(
+        applicant=user, status=TutorApplication.Status.APPROVED, reviewed_at=timezone.now(),
+    )
+    for code in codes or ("MAT 2022",):
+        TutorApplicationCourse.objects.create(application=application, course_id=code)
+    return user
+
+
+def form_tutor():
+    """A tutor approved for MAT 2022, the course event_post_data submits."""
+    user = User.objects.filter(email="form-tutor@example.edu").first()
+    if user is None:
+        user = User.objects.create_user(
+            username="form-tutor", email="form-tutor@example.edu",
+            password="pw-for-tests", is_tutor=True,
+        )
+        approve_courses(user)
+    return user
+
+
+def make_form(*args, **kwargs):
+    """TutoringEventForm as the views build it: for an approved tutor."""
+    kwargs.setdefault("tutor", form_tutor())
+    return TutoringEventForm(*args, **kwargs)
 
 
 def event_post_data(**overrides):
@@ -27,6 +57,7 @@ def event_post_data(**overrides):
         "latitude": ON_CAMPUS[0],
         "longitude": ON_CAMPUS[1],
         "isPublic": "on",
+        "max_students": "10",
     }
     data.update(overrides)
     return data
@@ -66,9 +97,10 @@ class AnonymousAccessTests(TestCase):
 class OwnershipTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.host = User.objects.create_user(
-            username="host", email="host@example.edu", password="pw-for-tests"
-        )
+        cls.host = approve_courses(User.objects.create_user(
+            username="host", email="host@example.edu", password="pw-for-tests",
+            is_tutor=True,
+        ))
         cls.other = User.objects.create_user(
             username="other", email="other@example.edu", password="pw-for-tests"
         )
@@ -90,6 +122,39 @@ class OwnershipTests(TestCase):
     def test_creating_an_event_redirects_home(self):
         response = self.client.post(reverse("events:create"), event_post_data())
         self.assertRedirects(response, reverse("home:index"))
+
+
+class TutorOnlyCreateTests(TestCase):
+    """Only tutor accounts can host events; enforced in the view, not the nav."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.student = User.objects.create_user(
+            username="student", email="student@example.edu", password="pw-for-tests"
+        )
+        cls.tutor = User.objects.create_user(
+            username="tutor", email="tutor@example.edu", password="pw-for-tests",
+            is_tutor=True,
+        )
+
+    def test_student_cannot_open_the_create_page(self):
+        self.client.force_login(self.student)
+        response = self.client.get(reverse("events:create"))
+        self.assertRedirects(response, reverse("tutoring:find"))
+
+    def test_student_post_creates_nothing(self):
+        self.client.force_login(self.student)
+        response = self.client.post(reverse("events:create"), event_post_data())
+        self.assertRedirects(response, reverse("tutoring:find"))
+        self.assertFalse(TutoringEvent.objects.exists())
+
+    def test_create_link_is_shown_only_to_tutors(self):
+        link = 'href="%s"' % reverse("events:create")
+        self.assertNotContains(self.client.get(reverse("home:index")), link)
+        self.client.force_login(self.student)
+        self.assertNotContains(self.client.get(reverse("home:index")), link)
+        self.client.force_login(self.tutor)
+        self.assertContains(self.client.get(reverse("home:index")), link)
 
 
 class NonOwnerTests(TestCase):
@@ -375,41 +440,44 @@ class InteractionUniquenessMigrationTests(TransactionTestCase):
             self.assertTrue(interaction.going)
             self.assertTrue(interaction.saved)
         finally:
-            MigrationExecutor(connection).migrate(after)
+            # Back to the latest migrations, not just `after`: later ones
+            # (e.g. 0013) would otherwise stay unapplied for the next test.
+            executor = MigrationExecutor(connection)
+            executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 class FormValidationTests(TestCase):
     """The hidden lat/lng inputs are attacker-controlled; the server re-checks."""
 
     def test_valid_data_is_accepted(self):
-        self.assertTrue(TutoringEventForm(data=event_post_data()).is_valid())
+        self.assertTrue(make_form(data=event_post_data()).is_valid())
 
     def test_coordinates_outside_the_campus_bbox_are_rejected(self):
         # Lakeland city hall, ~2 km away.
-        form = TutoringEventForm(
+        form = make_form(
             data=event_post_data(latitude="28.0395", longitude="-81.9498")
         )
         self.assertFalse(form.is_valid())
 
     def test_wildly_out_of_range_coordinates_are_rejected(self):
-        form = TutoringEventForm(
+        form = make_form(
             data=event_post_data(latitude="91.0", longitude="200.0")
         )
         self.assertFalse(form.is_valid())
 
     def test_malformed_coordinates_are_rejected(self):
-        form = TutoringEventForm(
+        form = make_form(
             data=event_post_data(latitude="not-a-latitude", longitude="")
         )
         self.assertFalse(form.is_valid())
 
     def test_missing_coordinates_are_rejected(self):
-        form = TutoringEventForm(data=event_post_data(latitude="", longitude=""))
+        form = make_form(data=event_post_data(latitude="", longitude=""))
         self.assertFalse(form.is_valid())
 
     def test_a_start_time_in_the_past_is_rejected(self):
         # It would save and then never appear, since the map filters on date.
-        form = TutoringEventForm(
+        form = make_form(
             data=event_post_data(
                 date=(timezone.now() - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
             )
@@ -418,7 +486,7 @@ class FormValidationTests(TestCase):
         self.assertIn("date", form.errors)
 
     def test_host_is_not_an_editable_field(self):
-        self.assertNotIn("host", TutoringEventForm().fields)
+        self.assertNotIn("host", make_form().fields)
 
     def test_inactive_buildings_are_not_offered(self):
         retired = CampusLocation.objects.create(
@@ -427,16 +495,17 @@ class FormValidationTests(TestCase):
             longitude=ON_CAMPUS[1],
             is_active=False,
         )
-        queryset = TutoringEventForm().fields["campus_location"].queryset
+        queryset = make_form().fields["campus_location"].queryset
         self.assertNotIn(retired, queryset)
 
 
 class PickerPageTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.host = User.objects.create_user(
-            username="host", email="host@example.edu", password="pw-for-tests"
-        )
+        cls.host = approve_courses(User.objects.create_user(
+            username="host", email="host@example.edu", password="pw-for-tests",
+            is_tutor=True,
+        ))
 
     def setUp(self):
         self.client.force_login(self.host)
@@ -483,3 +552,268 @@ class EscapingTests(TestCase):
         )
         html = self.client.get(reverse("home:index")).content.decode()
         self.assertNotIn("<script>alert", html)
+
+
+class EventCapacityTests(TestCase):
+    """Tutors cap public events; RSVPs stop at the cap, enforced server-side."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.tutor = approve_courses(User.objects.create_user(
+            username="tutor", email="tutor@example.edu", password="pw-for-tests",
+            first_name="Ada", last_name="Lovelace", is_tutor=True,
+        ))
+        cls.students = [
+            User.objects.create_user(
+                username=f"s{n}", email=f"s{n}@example.edu", password="pw-for-tests"
+            )
+            for n in range(3)
+        ]
+
+    def make_event(self, **overrides):
+        fields = {
+            "title": "Stats review", "subject": "MAT 2022", "tutor": "Ada",
+            "date": timezone.now() + timedelta(days=1), "location": "",
+            "isPublic": True, "host": self.tutor,
+            "latitude": ON_CAMPUS[0], "longitude": ON_CAMPUS[1], "max_students": 2,
+        }
+        fields.update(overrides)
+        return TutoringEvent.objects.create(**fields)
+
+    def rsvp(self, student, event):
+        self.client.force_login(student)
+        return self.client.post(reverse("events:rsvp", args=[event.pk]), follow=True)
+
+    def going(self, event):
+        return EventInteraction.objects.filter(tutoring_event=event, going=True).count()
+
+    def test_create_saves_the_cap(self):
+        self.client.force_login(self.tutor)
+        self.client.post(reverse("events:create"), event_post_data(max_students="25"))
+        self.assertEqual(TutoringEvent.objects.get().max_students, 25)
+
+    def test_public_event_requires_a_cap(self):
+        form = make_form(data=event_post_data(max_students=""))
+        self.assertFalse(form.is_valid())
+        self.assertIn("max_students", form.errors)
+
+    def test_private_event_may_omit_the_cap(self):
+        data = event_post_data(max_students="")
+        del data["isPublic"]
+        form = make_form(data=data)
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_cap_must_be_in_range(self):
+        for value in ("0", "-3", "201", "abc"):
+            with self.subTest(value):
+                form = make_form(data=event_post_data(max_students=value))
+                self.assertFalse(form.is_valid())
+                self.assertIn("max_students", form.errors)
+
+    def test_cap_defaults_to_ten_on_a_new_event(self):
+        self.client.force_login(self.tutor)
+        response = self.client.get(reverse("events:create"))
+        self.assertEqual(response.context["form"]["max_students"].value(), 10)
+
+    def test_database_rejects_an_out_of_range_cap(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.make_event(max_students=0)
+
+    def test_edit_cannot_cap_below_current_rsvps(self):
+        event = self.make_event(max_students=5)
+        for student in self.students[:3]:
+            EventInteraction.objects.create(tutoring_event=event, student=student, going=True)
+
+        form = make_form(data=event_post_data(max_students="2"), instance=event)
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("3 students have already RSVP", str(form.errors["max_students"]))
+        self.assertTrue(
+            make_form(data=event_post_data(max_students="3"), instance=event).is_valid()
+        )
+
+    def test_rsvps_stop_at_the_cap(self):
+        event = self.make_event(max_students=2)
+        self.rsvp(self.students[0], event)
+        self.rsvp(self.students[1], event)
+
+        response = self.rsvp(self.students[2], event)
+
+        self.assertEqual(self.going(event), 2)
+        self.assertContains(response, "is full")
+        self.assertFalse(EventInteraction.objects.filter(
+            tutoring_event=event, student=self.students[2], going=True).exists())
+
+    def test_un_rsvp_is_allowed_when_full_and_frees_a_seat(self):
+        event = self.make_event(max_students=1)
+        self.rsvp(self.students[0], event)
+
+        self.rsvp(self.students[0], event)  # toggles off
+        self.assertEqual(self.going(event), 0)
+        self.rsvp(self.students[1], event)
+        self.assertEqual(self.going(event), 1)
+
+    def test_saving_a_full_event_still_works(self):
+        event = self.make_event(max_students=1)
+        self.rsvp(self.students[0], event)
+        self.client.force_login(self.students[1])
+
+        self.client.post(reverse("events:save", args=[event.pk]))
+
+        self.assertTrue(EventInteraction.objects.get(
+            tutoring_event=event, student=self.students[1]).saved)
+
+    def test_uncapped_event_takes_any_number(self):
+        event = self.make_event(max_students=None)
+        for student in self.students:
+            self.rsvp(student, event)
+        self.assertEqual(self.going(event), 3)
+
+    def test_rsvp_still_requires_post_and_login(self):
+        event = self.make_event()
+        self.assertEqual(self.client.post(reverse("events:rsvp", args=[event.pk])).status_code, 302)
+        self.client.force_login(self.students[0])
+        self.assertEqual(self.client.get(reverse("events:rsvp", args=[event.pk])).status_code, 405)
+        self.assertEqual(self.going(event), 0)
+
+
+class TutorNamePrefillTests(TestCase):
+    def test_create_page_prefills_the_tutors_full_name(self):
+        tutor = User.objects.create_user(
+            username="ada", email="ada@example.edu", password="pw-for-tests",
+            first_name="Ada", last_name="Lovelace", is_tutor=True,
+        )
+        self.client.force_login(tutor)
+
+        response = self.client.get(reverse("events:create"))
+
+        self.assertEqual(response.context["form"]["tutor"].value(), "Ada Lovelace")
+        self.assertContains(response, 'value="Ada Lovelace"')
+
+    def test_falls_back_to_username_without_a_name(self):
+        tutor = User.objects.create_user(
+            username="ada", email="ada@example.edu", password="pw-for-tests", is_tutor=True,
+        )
+        self.client.force_login(tutor)
+
+        response = self.client.get(reverse("events:create"))
+
+        self.assertEqual(response.context["form"]["tutor"].value(), "ada")
+
+    def test_prefilled_name_can_be_changed(self):
+        tutor = approve_courses(User.objects.create_user(
+            username="ada", email="ada@example.edu", password="pw-for-tests",
+            first_name="Ada", is_tutor=True,
+        ))
+        self.client.force_login(tutor)
+
+        self.client.post(reverse("events:create"), event_post_data(tutor="Professor A"))
+
+        self.assertEqual(TutoringEvent.objects.get().tutor, "Professor A")
+
+
+class CourseDropdownTests(TestCase):
+    """The course field offers only the tutor's approved courses."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.tutor = approve_courses(User.objects.create_user(
+            username="tutor", email="tutor@example.edu", password="pw-for-tests",
+            is_tutor=True,
+        ), "MAT 2022", "CSC 2290")
+
+    def setUp(self):
+        self.client.force_login(self.tutor)
+
+    def course_options(self, response):
+        return [value for value, _ in response.context["form"].fields["subject"].choices if value]
+
+    def test_dropdown_lists_only_approved_courses(self):
+        response = self.client.get(reverse("events:create"))
+
+        self.assertEqual(self.course_options(response), ["CSC 2290", "MAT 2022"])
+        self.assertContains(response, '<select name="subject"')
+        self.assertContains(response, "MAT 2022 \u2014 Elementary Statistics")
+        self.assertNotContains(response, "Advanced Auditing")
+
+    def test_unapproved_course_is_rejected(self):
+        response = self.client.post(reverse("events:create"), event_post_data(subject="ENG 2004"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("subject", response.context["form"].errors)
+        self.assertFalse(TutoringEvent.objects.exists())
+
+    def test_free_text_course_is_rejected(self):
+        response = self.client.post(reverse("events:create"), event_post_data(subject="Calc help"))
+
+        self.assertIn("subject", response.context["form"].errors)
+        self.assertFalse(TutoringEvent.objects.exists())
+
+    def test_approved_course_is_saved_as_its_code(self):
+        self.client.post(reverse("events:create"), event_post_data(subject="CSC 2290"))
+        self.assertEqual(TutoringEvent.objects.get().subject, "CSC 2290")
+
+    def test_a_retired_course_is_not_offered(self):
+        from tutoring.models import Course
+        Course.objects.filter(code="CSC 2290").update(is_active=False)
+
+        response = self.client.get(reverse("events:create"))
+
+        self.assertEqual(self.course_options(response), ["MAT 2022"])
+
+    def test_form_without_a_tutor_offers_nothing(self):
+        form = TutoringEventForm(data=event_post_data())
+        self.assertFalse(form.is_valid())
+        self.assertIn("subject", form.errors)
+
+    def test_tutor_without_approvals_is_told_to_request_courses(self):
+        other = User.objects.create_user(
+            username="new", email="new@example.edu", password="pw-for-tests", is_tutor=True,
+        )
+        self.client.force_login(other)
+
+        response = self.client.get(reverse("events:create"))
+
+        self.assertContains(response, "You don't have any approved courses yet")
+        self.assertContains(response, 'href="%s"' % reverse("tutoring:access"))
+
+    def test_editing_an_older_event_keeps_its_current_course(self):
+        event = TutoringEvent.objects.create(
+            title="Old", subject="Calc help", tutor="Sam",
+            date=timezone.now() + timedelta(days=1), location="", isPublic=True,
+            host=self.tutor, latitude=ON_CAMPUS[0], longitude=ON_CAMPUS[1], max_students=5,
+        )
+        url = reverse("events:edit", args=[event.pk])
+
+        page = self.client.get(url)
+        self.assertIn("Calc help", self.course_options(page))
+        self.assertContains(page, "Calc help (current)")
+
+        self.client.post(url, event_post_data(subject="Calc help", title="Old, moved"))
+        event.refresh_from_db()
+        self.assertEqual((event.title, event.subject), ("Old, moved", "Calc help"))
+
+        response = self.client.post(url, event_post_data(subject="ENG 2004"))
+        self.assertIn("subject", response.context["form"].errors)
+        event.refresh_from_db()
+        self.assertEqual(event.subject, "Calc help")
+
+
+class EventDetailsFieldTests(TestCase):
+    def setUp(self):
+        self.client.force_login(form_tutor())
+
+    def test_details_are_saved(self):
+        self.client.post(reverse("events:create"),
+                         event_post_data(details="Bring a calculator.\nWe'll cover ch. 4."))
+        self.assertEqual(TutoringEvent.objects.get().details,
+                         "Bring a calculator.\nWe'll cover ch. 4.")
+
+    def test_details_are_optional(self):
+        self.client.post(reverse("events:create"), event_post_data())
+        self.assertEqual(TutoringEvent.objects.get().details, "")
+
+    def test_overlong_details_are_rejected(self):
+        form = make_form(data=event_post_data(details="x" * 2001))
+        self.assertFalse(form.is_valid())
+        self.assertIn("details", form.errors)

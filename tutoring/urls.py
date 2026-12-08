@@ -12,6 +12,9 @@ urlpatterns = [
     path("book/", views.book_session, name="book"),
     path("sessions/", views.my_sessions, name="sessions"),
     path("sessions/<int:pk>/cancel/", views.cancel_session, name="cancel"),
+    # Requesting tutor access (any signed-in account)
+    path("access/", views.tutor_access, name="access"),
+    path("access/withdraw/", views.withdraw_tutor_request, name="withdraw_request"),
     # Tutor
     path("setup/", views.tutor_courses, name="setup"),
     path("availability/", views.tutor_availability, name="availability"),

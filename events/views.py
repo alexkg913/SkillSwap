@@ -1,13 +1,16 @@
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import F
+from django.db.models import Count, F, OuterRef, Subquery, Value
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 from django.db.models import Prefetch
 
 from home.views import map_config
+from tutoring.views import tutor_required
 
 from .forms import TutoringEventForm
 from .models import TutoringEvent, EventInteraction
@@ -78,10 +81,11 @@ def _hosted_by(request, pk):
     return get_object_or_404(TutoringEvent, pk=pk, host=request.user)
 
 
-@login_required
+@tutor_required
 def create_event(request):
+    """Only tutor accounts host tutoring events. Checked here, not just in the nav."""
     if request.method == "POST":
-        form = TutoringEventForm(request.POST)
+        form = TutoringEventForm(request.POST, tutor=request.user)
         if form.is_valid():
             event = form.save(commit=False)
             # Ownership comes from the session, never from submitted data.
@@ -89,7 +93,11 @@ def create_event(request):
             event.save()
             return redirect(reverse("home:index"))
     else:
-        form = TutoringEventForm()
+        # Prefilled with the tutor's own name; still editable, since it is
+        # display text (e.g. a preferred name), not the event's owner.
+        form = TutoringEventForm(tutor=request.user, initial={
+            "tutor": request.user.get_full_name() or request.user.username,
+        })
 
     return render(
         request,
@@ -103,12 +111,12 @@ def edit_event(request, pk):
     event = _hosted_by(request, pk)
 
     if request.method == "POST":
-        form = TutoringEventForm(request.POST, instance=event)
+        form = TutoringEventForm(request.POST, instance=event, tutor=request.user)
         if form.is_valid():
             form.save()
             return redirect(reverse("home:index"))
     else:
-        form = TutoringEventForm(instance=event)
+        form = TutoringEventForm(instance=event, tutor=request.user)
 
     return render(
         request,
@@ -141,10 +149,48 @@ def _toggle_interaction(request, event_id, field):
     return redirect("home:index")
 
 
+def going_count_subquery():
+    """RSVPs for the outer row's event, for use in an UPDATE's condition."""
+    return Subquery(
+        EventInteraction.objects.filter(tutoring_event=OuterRef("tutoring_event"), going=True)
+        .order_by()
+        .values("tutoring_event")
+        .annotate(count=Count("pk"))
+        .values("count")[:1]
+    )
+
+
 @login_required
 @require_POST
 def rsvp_event(request, event_id):
-    return _toggle_interaction(request, event_id, "going")
+    """Toggle the student's RSVP, refusing a new one once the event is full.
+
+    Taking a seat is one conditional UPDATE -- "set going where fewer than
+    max_students are going" -- so two students racing for the last seat cannot
+    both get it: SQLite runs each statement under its write lock. Un-RSVPing
+    is always allowed.
+    """
+    with transaction.atomic():
+        event = get_object_or_404(
+            TutoringEvent.objects.select_for_update(),
+            pk=event_id, isPublic=True, is_cancelled=False,
+        )
+        interaction, _ = EventInteraction.objects.select_for_update().get_or_create(
+            tutoring_event=event,
+            student=request.user,
+        )
+        if interaction.going:
+            EventInteraction.objects.filter(pk=interaction.pk).update(going=False)
+            return redirect("home:index")
+
+        seat = EventInteraction.objects.filter(pk=interaction.pk, going=False)
+        if event.max_students is not None:
+            seat = seat.annotate(
+                taken=Coalesce(going_count_subquery(), Value(0))
+            ).filter(taken__lt=event.max_students)
+        if not seat.update(going=True):
+            messages.error(request, f"\u201c{event.title}\u201d is full.")
+    return redirect("home:index")
 
 
 @login_required

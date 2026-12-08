@@ -8,12 +8,18 @@ live Canvas, so the README roadmap item stays unchecked.
 A signed-in student opens **Settings › Canvas Courses** (`/canvas/courses/`),
 pastes a Canvas personal access token, and imports their course list. They can
 then tick matched courses and, after confirming they completed them, add those
-catalog codes to their profile's *Classes Taken*. They can remove the imported
-list at any time.
+catalog codes to their stored *Classes Taken* list. They can remove the imported
+list at any time. *Classes Taken* is no longer shown or editable on the profile
+or settings pages: the Canvas Courses tab is the only place it is managed.
+Classes Taken is also what tutor access requests (*Settings › Tutor Access*)
+are checked against: a course can be requested only while it is on the
+student's Classes Taken. Canvas's "completed" state is not used, because FSC
+hides old courses rather than concluding them. See
+`docs/find-a-tutor-notes.md`.
 
 Because tokens aren't stored, SkillSwap can't refresh courses on its own.
 Once an import is `SKILLSWAP_CANVAS_REFRESH_DAYS` (30) days old, the student's
-own profile (under *Classes Taken*) and the Canvas page show a reminder to
+Canvas page shows a reminder to
 re-import. The reminder is hidden when Canvas import isn't configured. Stored
 tokens plus background refresh were considered and rejected: a Canvas personal
 access token can't be limited to reading courses, so storing one means holding

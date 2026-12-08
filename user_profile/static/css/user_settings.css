@@ -45,11 +45,27 @@ h1 {
     white-space: nowrap;
 }
 
+/* Wraps instead of scrolling; see main_profile.css. */
 .main-nav {
     display: flex;
-    gap: 0.25rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.1rem 0.25rem;
     min-width: 0;
-    overflow-x: auto;
+    padding-block: 0.4rem;
+}
+
+/* Links inside page text use the theme accent rather than browser blue. */
+.settings-intro a,
+.section-description a {
+    color: var(--accent);
+    font-weight: 600;
+    text-underline-offset: 0.15em;
+}
+
+.settings-intro a:hover,
+.section-description a:hover {
+    text-decoration-thickness: 2px;
 }
 
 .main-nav a {
@@ -149,10 +165,16 @@ h1 {
     padding: 2rem clamp(1rem, 4vw, 2.5rem) 4rem;
 }
 
+/* Four tabs don't fit a phone in one row, so they wrap; labels stay whole. */
 .settings-tabs {
     display: flex;
-    gap: 1.5rem;
+    flex-wrap: wrap;
+    gap: 0 1.5rem;
     border-bottom: 1px solid rgba(207, 230, 241, .2);
+}
+
+.settings-tab {
+    white-space: nowrap;
 }
 
 .settings-tab {

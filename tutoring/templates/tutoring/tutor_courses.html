@@ -5,8 +5,11 @@
 {% block content %}
     <h2 class="form-heading">Courses I can tutor</h2>
 
-    {% if catalog_is_empty %}
-        <p class="result result--empty">Courses haven't been added yet.</p>
+    {% if not has_approved %}
+        <p class="result result--empty">
+            You don't have any approved courses yet.
+            <a href="{% url 'tutoring:access' %}">Request courses</a> from your Canvas history.
+        </p>
     {% else %}
         <form method="post" class="event-form tutoring-form">
             {% csrf_token %}
@@ -16,12 +19,21 @@
             {% endif %}
 
             <section class="event-form__fields">
-                {% include "tutoring/_course_picker.html" with field=form.course_codes mode="multi" picker_id="course-picker" selected=selected %}
+                {# Only courses an admin approved for this account are offered. #}
+                <fieldset class="field tutor-course-choices">
+                    <legend>{{ form.course_codes.label }}</legend>
+                    <p class="field__help" id="course-codes-help">Students can find you for the courses you tick.</p>
+                    {{ form.course_codes }}
+                    {% if form.course_codes.errors %}
+                        <div class="field__errors" role="alert">{{ form.course_codes.errors }}</div>
+                    {% endif %}
+                </fieldset>
             </section>
 
             <div class="event-form__actions">
-                <button type="submit" class="register">Save courses</button>
+                <button type="submit" class="event-form__submit">Save courses</button>
                 <a class="form-cancel" href="{% url 'tutoring:availability' %}">My availability</a>
+                <a class="form-cancel" href="{% url 'tutoring:access' %}">Request more courses</a>
             </div>
         </form>
 
@@ -41,9 +53,4 @@
             </ul>
         </section>
     {% endif %}
-{% endblock %}
-
-{% block scripts %}
-    {% load static %}
-    <script src="{% static 'tutoring/js/course_search.js' %}"></script>
 {% endblock %}

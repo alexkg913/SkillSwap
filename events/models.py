@@ -2,6 +2,10 @@ from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+# Upper bound on an event's student cap: generous for a study session, and it
+# keeps a typo like 1000 from reading as "unlimited".
+MAX_EVENT_CAPACITY = 200
+
 
 class CampusLocation(models.Model):
     """A named campus building a tutoring event can be attached to.
@@ -83,6 +87,20 @@ class TutoringEvent(models.Model):
     # Cancelling hides an event from the map; it is never a row delete.
     is_cancelled = models.BooleanField(default=False)
 
+    # Free-text notes from the tutor (what to bring, topics covered), shown on
+    # the home page in the event's "See more details" popup. Public, like the
+    # rest of a public event.
+    details = models.TextField(blank=True, max_length=2000)
+
+    # Most students who may RSVP. Required for public events by
+    # TutoringEventForm; null means no cap (events created before caps
+    # existed, and private events, which cannot be RSVP'd to).
+    max_students = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(MAX_EVENT_CAPACITY)],
+    )
+
     class Meta:
         constraints = [
             models.CheckConstraint(
@@ -92,6 +110,11 @@ class TutoringEvent(models.Model):
             models.CheckConstraint(
                 condition=models.Q(longitude__gte=-180, longitude__lte=180),
                 name="tutoringevent_longitude_in_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(max_students__isnull=True)
+                | models.Q(max_students__gte=1, max_students__lte=MAX_EVENT_CAPACITY),
+                name="tutoringevent_max_students_in_range",
             ),
         ]
         indexes = [

@@ -136,7 +136,7 @@ def clear_import(user):
     CanvasImport.objects.filter(user=user).delete()
 
 
-def _split_classes(value):
+def split_classes(value):
     if isinstance(value, list):
         items = value
     else:
@@ -166,7 +166,7 @@ def add_to_classes_taken(user, canvas_course_ids):
 
     with transaction.atomic():
         profile, _ = Profile.objects.select_for_update().get_or_create(user=user)
-        existing = _split_classes(profile.classes_taken)
+        existing = split_classes(profile.classes_taken)
         already = {item.casefold() for item in existing}
         added = [code for code in codes if code.casefold() not in already]
         if added:

@@ -292,6 +292,94 @@ class CampusMapEventPayloadTests(TestCase):
                 form = html.split(f'action="{reverse(name, args=[event.pk])}"')[1].split("</form>")[0]
                 self.assertIn(f'aria-pressed="{str(state).lower()}"', form)
 
+    def test_listing_shows_rsvp_count_against_the_cap(self):
+        event = self.make_event(max_students=10)
+        for n in range(3):
+            EventInteraction.objects.create(
+                tutoring_event=event, going=True,
+                student=User.objects.create_user(username=f"going{n}", email=f"going{n}@example.edu"),
+            )
+        EventInteraction.objects.create(
+            tutoring_event=event, saved=True,
+            student=User.objects.create_user(username="saver", email="saver@example.edu"),
+        )
+
+        response = self.client.get(reverse("home:index"))
+
+        listing = response.context["event_listings"][0]
+        self.assertEqual((listing["going_count"], listing["max_students"]), (3, 10))
+        self.assertFalse(listing["is_full"])
+        self.assertContains(response, '<span aria-hidden="true">3/10</span>')
+        self.assertContains(response, "3 of 10 spots taken")
+        # Counts are listing-only; the public map JSON keeps its shape.
+        pin = json_script_payload(response.content.decode(), "map-events")[0]
+        for field in ("going_count", "max_students", "is_full"):
+            self.assertNotIn(field, pin)
+
+    def test_full_event_shows_a_disabled_full_button(self):
+        event = self.make_event(max_students=1)
+        EventInteraction.objects.create(
+            tutoring_event=event, going=True,
+            student=User.objects.create_user(username="taken"),
+        )
+        self.client.force_login(self.host)
+
+        html = self.client.get(reverse("home:index")).content.decode()
+
+        rsvp = html.split(f'action="{reverse("events:rsvp", args=[event.pk])}"')[1].split("</form>")[0]
+        self.assertIn("disabled", rsvp)
+        self.assertIn("FULL", rsvp)
+        self.assertIn("event-capacity--full", html)
+
+    def test_a_student_already_going_can_still_un_rsvp_when_full(self):
+        event = self.make_event(max_students=1)
+        student = User.objects.create_user(username="taken")
+        EventInteraction.objects.create(tutoring_event=event, going=True, student=student)
+        self.client.force_login(student)
+
+        html = self.client.get(reverse("home:index")).content.decode()
+
+        rsvp = html.split(f'action="{reverse("events:rsvp", args=[event.pk])}"')[1].split("</form>")[0]
+        self.assertNotIn("disabled", rsvp)
+        self.assertIn('aria-pressed="true"', rsvp)
+
+    def test_uncapped_event_shows_a_going_count(self):
+        self.make_event(max_students=None)
+        self.assertContains(self.client.get(reverse("home:index")), "0 going")
+
+    def test_details_popup_shows_the_event_and_tutors_details(self):
+        event = self.make_event(max_students=8, details="Bring a calculator.\nChapter 4 review.")
+
+        html = self.client.get(reverse("home:index")).content.decode()
+
+        self.assertIn(f'popovertarget="event-details-{event.pk}"', html)
+        popup = html.split(f'id="event-details-{event.pk}"')[1].split('class="event-details__body"')[1]
+        self.assertIn("Bring a calculator.<br>Chapter 4 review.", popup)
+        facts = html.split(f'id="event-details-{event.pk}"')[1]
+        self.assertIn("MAT 2022 &mdash; Elementary Statistics", facts)
+        self.assertIn("0 of 8 taken", facts)
+        self.assertIn('popovertargetaction="hide"', facts)
+
+    def test_details_are_escaped(self):
+        event = self.make_event(details='<img src=x onerror="alert(1)">')
+
+        html = self.client.get(reverse("home:index")).content.decode()
+
+        self.assertNotIn('<img src=x onerror="alert(1)">', html)
+        self.assertIn("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;", html)
+
+    def test_event_without_details_says_so(self):
+        self.make_event()
+        self.assertContains(self.client.get(reverse("home:index")),
+                            "The tutor hasn't added any details.")
+
+    def test_details_stay_out_of_the_map_json(self):
+        self.make_event(details="Room 204")
+        html = self.client.get(reverse("home:index")).content.decode()
+        pin = json_script_payload(html, "map-events")[0]
+        for field in ("details", "course_title"):
+            self.assertNotIn(field, pin)
+
     def test_empty_state_is_explicit_in_the_listings_panel(self):
         html = self.client.get(reverse("home:index")).content.decode()
         self.assertIn("No upcoming tutoring events yet.", html)
@@ -350,3 +438,40 @@ class HomeHeaderTests(TestCase):
         self.assertContains(response, 'aria-hidden="true">?</span>')
         self.assertNotContains(response, f'href="{reverse("login")}"')
         self.assertNotContains(response, f'href="{reverse("user_register")}"')
+
+
+class FaviconTests(TestCase):
+    def test_every_page_chrome_links_the_icons(self):
+        user = User.objects.create_user(
+            username="icon-user", email="icon@example.edu", password="pw-for-tests"
+        )
+        # Signed out first: the login page redirects anyone already signed in.
+        for url in (reverse("home:index"), reverse("login")):
+            with self.subTest(url):
+                self.assertContains(self.client.get(url), "home/icons/favicon.ico")
+        self.client.force_login(user)
+        pages = [
+            reverse("user_profile:profile"),
+            reverse("user_profile:user_settings"),
+            reverse("canvas:courses"),
+            reverse("tutoring:access"),
+            reverse("tutoring:find"),
+        ]
+        for url in pages:
+            with self.subTest(url):
+                response = self.client.get(url)
+                self.assertContains(response, "home/icons/favicon.ico")
+                self.assertContains(response, 'rel="apple-touch-icon"')
+
+    def test_root_favicon_redirects_to_the_static_icon(self):
+        response = self.client.get("/favicon.ico")
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response["Location"].endswith("home/icons/favicon.ico"))
+
+    def test_icon_files_are_served_from_static(self):
+        from django.contrib.staticfiles import finders
+        for name in ("favicon.ico", "favicon-16x16.png", "favicon-32x32.png",
+                     "favicon-48x48.png", "apple-touch-icon.png", "icon-192.png",
+                     "icon-512.png", "site.webmanifest"):
+            with self.subTest(name):
+                self.assertIsNotNone(finders.find(f"home/icons/{name}"))

@@ -34,9 +34,11 @@
     ><i class="fi fi-rr-users" aria-hidden="true"></i> My Sessions</a>
     {% endif %}
 
+    {% if request.user.is_authenticated and request.user.is_tutor %}
     <a href="{% url 'events:create' %}"
     {% if request.resolver_match.view_name == 'events:create' %}aria-current="page"{% endif %}
     ><i class="fi fi-rr-calendar-plus" aria-hidden="true"></i> Create a Tutoring Event</a>
+    {% endif %}
     <a href="{% url 'events:saved_events' %}"
     {% if request.resolver_match.view_name == 'events:saved_events' %}aria-current="page"{% endif %}
     ><i class="fi fi-rr-calendar" aria-hidden="true"></i> Events</a>

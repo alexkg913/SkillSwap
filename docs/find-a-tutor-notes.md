@@ -16,10 +16,13 @@ Current state, decisions already made, and what is deliberately not built.
 | Views and role rules | `tutoring/views.py` |
 | Pages | `tutoring/templates/tutoring/` |
 | Account role | `login.User.is_tutor` |
+| Tutor access requests | `tutoring/applications.py`; reviewed in the Django admin |
 
 Routes are under `/tutoring/`: `find/`, `book/`, `sessions/`,
-`sessions/<pk>/cancel/` for students, and `setup/`, `availability/`,
-`availability/<pk>/delete/` for tutors.
+`sessions/<pk>/cancel/` for students, `setup/`, `availability/`,
+`availability/<pk>/delete/` for tutors, and `access/`, `access/withdraw/` for
+any signed-in account (requesting tutor access, shown as the *Tutor Access*
+settings tab).
 
 ## Decisions
 
@@ -100,6 +103,38 @@ accounts migrate to student. A tutor cannot book; a student cannot set courses
 or availability. Enforced by `views.tutor_required` / `views.student_required`,
 not by which links a template renders.
 
+**Becoming a tutor is a reviewed request.** A student opens *Settings › Tutor
+Access*, picks courses from their *Classes Taken*, lists skills (free text,
+general or specific, at most 20), and confirms they completed the courses. A
+course can be requested only while it is *currently* on the student's own
+Classes Taken and is an active undergraduate catalog course; the server
+re-reads the profile on submit (`applications.submit`), so a crafted form or a
+stale page gains nothing. Classes Taken is filled only by confirming courses
+from a Canvas import, so every requested course came from Canvas.
+
+Canvas's `concluded` flag is **not** used: FSC hides finished courses from the
+dashboard instead of concluding them, so requiring it blocked nearly every
+course. Canvas reports no grades either, so an admin decides. When the
+student's import still lists the course, its Canvas name, code, term, and
+import time are copied onto the request (blank otherwise) so the reviewer
+still sees them if the import is later removed.
+One pending request per account (partial unique constraint); the student can
+withdraw it.
+
+In the admin (*Tutoring › Tutor applications*), the reviewer unticks any course
+they won't grant, optionally writes a note the student sees, and presses
+*Approve request* or *Reject request* (bulk actions do the same). Approving
+sets `is_tutor` and creates `TutorCourse` offers for the granted courses, in
+one transaction. A tutor requests more courses through the same page; a
+rejection never removes tutor status.
+
+**Tutors offer only approved courses.** `setup/` lists the courses from the
+tutor's approved requests (`applications.approved_course_codes`) as
+checkboxes, and the form rejects any other code. It replaced the catalog
+search box there, which would otherwise let a tutor skip the Canvas check.
+Ticking `is_tutor` by hand in *Login › Users* grants no courses; unticking it
+revokes tutor status (offers stay stored but stop matching searches).
+
 ## Booking is transactional, and the SQLite limit
 
 A search result is informational, never a reservation. `views.book_session`
@@ -139,8 +174,10 @@ transition.
 
 Recurring weekly schedules, tutor ranking or recommendation, matching beyond
 this filter, payments, video, messaging, ratings, waitlists, notifications, and
-external calendar sync. Role switching has no UI: nothing in the MVP needs one,
-and adding it requires a policy for tutors who already have booked sessions.
+external calendar sync. A tutor cannot switch back to a student from the UI;
+an admin unticks `is_tutor`. Approval does not touch sessions the student
+already booked as a student; they still show in *My sessions* and can be
+cancelled. Approved skills are not published anywhere yet.
 
 ## Known rough edges
 
@@ -148,9 +185,5 @@ and adding it requires a policy for tutors who already have booked sessions.
   falls back to a plain text input that accepts one exact course code, so a
   tutor cannot select several courses in one no-JS submission. This matches the
   existing skills picker's trade-off. Validation is unaffected either way.
-- **`user_profile.ProfileForm.classes_taken` is declared twice**, so the
-  course picker there never renders — the later `CharField` wins. Unrelated to
-  tutoring and left alone on purpose: fixing it needs a data migration from
-  free text to catalog codes plus a template change.
 - `events.TutorListing` is an unused model with its own duplicate-field bug. It
   predates this work and was not touched.

@@ -216,3 +216,52 @@ html[data-appearance="dark"] .account-menu__inbox:focus-visible { outline-color:
     background: #30495b;
     box-shadow: none;
 }
+
+/* SkillSwap logo in the header (home/_brand_logo.html). Loaded by every page
+   with a header, which is why it lives here. One of the two versions shows:
+   white "Skill" on dark headers, navy "Skill" on light ones. */
+.brand-logo {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    line-height: 0;
+    border-radius: 6px;
+}
+
+.brand-logo__img {
+    display: block;
+    width: auto;
+    height: 40px;
+    max-width: 100%;
+}
+
+.brand-logo:focus-visible {
+    outline: 3px solid #67d4e8;
+    outline-offset: 4px;
+}
+
+/* Home chrome: light unless a signed-in user chose dark. */
+.brand-logo--light-default .brand-logo__img--on-dark { display: none; }
+html[data-appearance="dark"] body:has(.account-menu) .brand-logo--light-default .brand-logo__img--on-light { display: none; }
+html[data-appearance="dark"] body:has(.account-menu) .brand-logo--light-default .brand-logo__img--on-dark { display: block; }
+
+/* Profile and settings chrome: dark unless light was chosen. */
+.brand-logo--dark-default .brand-logo__img--on-light { display: none; }
+html[data-appearance="light"] .brand-logo--dark-default .brand-logo__img--on-dark { display: none; }
+html[data-appearance="light"] .brand-logo--dark-default .brand-logo__img--on-light { display: block; }
+html[data-appearance="light"] .brand-logo:focus-visible { outline-color: #026b9e; }
+
+/* The home header's h1 styles its text as a gradient; none of that applies
+   to an image, so it is reset to a plain box around the logo. */
+header h1.brand-heading {
+    display: flex;
+    align-items: center;
+    background: none;
+    color: inherit;
+    text-shadow: none;
+    line-height: 0;
+}
+
+@media (max-width: 420px) {
+    .brand-logo__img { height: 32px; }
+}

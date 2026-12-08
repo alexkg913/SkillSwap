@@ -10,6 +10,13 @@
 {% block content %}
     <h2 class="form-heading">{{ heading }}</h2>
 
+    {% if not form.has_course_choices %}
+        <p class="result result--empty" role="status">
+            You don't have any approved courses yet, so there's no course to pick.
+            <a href="{% url 'tutoring:access' %}">Request courses</a> first.
+        </p>
+    {% endif %}
+
     <form method="post" class="event-form">
         {% csrf_token %}
 

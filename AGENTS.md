@@ -64,6 +64,20 @@ do not need relitigating:
 - **`SKILLSWAP_CAMPUS_BBOX` is re-checked server-side** in `TutoringEventForm.clean()`. The
   picker's hidden lat/lng inputs are attacker-controlled and the browser-side map bounds
   prove nothing.
+- **Only tutors create events.** `events.views.create_event` uses
+  `tutoring.views.tutor_required`; the nav link is hidden for others, but the
+  view check is what enforces it. Edit and cancel stay scoped to the host.
+- **Public events have a student cap** (`TutoringEvent.max_students`, required by
+  the form when public, 1-200; null = uncapped legacy/private). `rsvp_event` takes
+  a seat with one conditional `UPDATE` so concurrent RSVPs cannot overfill it;
+  keep that shape. RSVP counts are added to the home *listings* only, never to
+  the public map JSON.
+- **An event's course is one the host is approved to tutor.** `TutoringEventForm`
+  takes `tutor=request.user` and builds the `subject` dropdown from
+  `tutoring.applications.approved_course_codes`; without a tutor it offers
+  nothing. An older event keeps its current course on edit, marked "(current)".
+- `TutoringEvent.details` (optional, 2,000 chars) appears only in the home
+  listing's native-popover "See more details" dialog, escaped; not in the map JSON.
 - Pin ownership comes from `request.user` in `events.views`; `host` is deliberately absent
   from `TutoringEventForm.Meta.fields`. Edit and cancel scope the lookup by `host`, so a
   non-owner gets a 404. Cancelling sets `is_cancelled`; it is never a row delete.
@@ -92,6 +106,14 @@ Decisions already made, so they do not need relitigating:
 - **`login.User.is_tutor`** is the account role: non-null, defaults false, one
   role at a time. Enforce it with `tutoring.views.tutor_required` /
   `student_required`, never by hiding a link.
+- **Tutor status comes from an approved request** (`tutoring.TutorApplication`,
+  rules in `tutoring/applications.py`). Requested courses must be on the
+  requester's current *Classes Taken* (filled only from Canvas), re-checked
+  server-side; do not require Canvas's `concluded` flag -- FSC hides old
+  courses instead of concluding them. An admin approves per course in the
+  Django admin. Tutors may offer only
+  approved courses (`approved_course_codes`) -- do not reintroduce a
+  catalog-wide picker on `setup/`.
 - **Availability is concrete UTC intervals**, not recurring rules, and all
   intervals are half-open `[start, end)` so back-to-back sessions are allowed.
   A window must *fully contain* a requested session to match.

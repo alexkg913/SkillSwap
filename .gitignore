@@ -156,3 +156,6 @@ AGENTS.md
 
 # collectstatic output
 staticfiles/
+
+# Local database backups (real student data)
+backups/

@@ -222,3 +222,110 @@ class TutoringSession(models.Model):
     def involves(self, user):
         """True when ``user`` is the student or the tutor on this session."""
         return user.pk in {self.student_id, self.tutor_id}
+
+
+class TutorApplication(models.Model):
+    """A student's request for tutor access, or a tutor's request for more courses.
+
+    An admin reviews it in the Django admin. Approving it is the only way a
+    course becomes one a tutor may offer (``approved_course_codes``), so the
+    Canvas check made when the request was submitted cannot be skipped by
+    editing the tutor's course list afterwards.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending review"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Not approved"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    applicant = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="tutor_applications",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    # General ("Calculus") or specific ("integration by parts") skills, as the
+    # student wrote them. Reviewed by an admin; not published anywhere.
+    skills = models.JSONField(default=list, blank=True)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    reviewer_note = models.TextField(
+        blank=True,
+        max_length=1000,
+        help_text="Optional. Shown to the student with the decision.",
+    )
+
+    class Meta:
+        ordering = ["-submitted_at"]
+        constraints = [
+            # One open request per account, so an admin never has to reconcile
+            # two competing versions of the same request.
+            models.UniqueConstraint(
+                fields=["applicant"],
+                condition=models.Q(status="pending"),
+                name="tutorapplication_one_pending_per_applicant",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Tutor request from {self.applicant} ({self.get_status_display()})"
+
+
+class TutorApplicationCourse(models.Model):
+    """One course in a tutor request, with the Canvas details behind it.
+
+    A course can be requested only while it is on the student's *Classes
+    Taken*, which is filled solely by confirming courses from a Canvas import.
+    The matching Canvas course, when the import still has one, is copied here
+    so the reviewer sees it even if the student later removes the import.
+    Canvas reports neither completion (FSC hides old courses rather than
+    concluding them) nor grades, so this is evidence for the reviewer, not
+    proof of passing.
+    """
+
+    application = models.ForeignKey(
+        TutorApplication,
+        on_delete=models.CASCADE,
+        related_name="courses",
+    )
+    # PROTECT, like sessions: a reviewed request is a record of what was
+    # granted. Retire a course with ``is_active`` instead of deleting it.
+    course = models.ForeignKey(
+        Course,
+        to_field="code",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    # Blank when the student's Canvas import no longer lists the course.
+    canvas_course_name = models.CharField(max_length=255, blank=True)
+    canvas_course_code = models.CharField(max_length=255, blank=True)
+    canvas_term_name = models.CharField(max_length=255, blank=True)
+    canvas_imported_at = models.DateTimeField(null=True, blank=True)
+    approved = models.BooleanField(
+        default=True,
+        help_text="Untick to leave this course out when approving the request.",
+    )
+
+    class Meta:
+        ordering = ["course"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["application", "course"],
+                name="tutorapplicationcourse_unique_per_application",
+            ),
+        ]
+
+    def __str__(self):
+        return self.course_id

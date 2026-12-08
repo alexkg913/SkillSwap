@@ -1,0 +1,15 @@
+{% extends "admin/change_form.html" %}
+{% comment %}
+    Adds Approve / Reject to a pending request. Both submit the whole form,
+    so the note and course ticks are saved before the decision is applied
+    (TutorApplicationAdmin.response_change).
+{% endcomment %}
+{% block submit_buttons_bottom %}
+    {% if original and original.status == "pending" %}
+        <div class="submit-row">
+            <input type="submit" class="default" name="_approve_request" value="Approve request">
+            <input type="submit" name="_reject_request" value="Reject request">
+        </div>
+    {% endif %}
+    {{ block.super }}
+{% endblock %}

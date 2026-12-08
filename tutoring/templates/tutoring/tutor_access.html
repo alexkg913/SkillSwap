@@ -1,0 +1,143 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        {% include "home/_favicons.html" %}
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Tutor Access | SkillSwap</title>
+        <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/4.0.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
+        <link rel="stylesheet" href="{% static 'css/user_settings.css' %}">
+        <link rel="stylesheet" href="{% static 'css/security_settings.css' %}">
+        <link rel="stylesheet" href="{% static 'user_profile/css/account_menu.css' %}">
+        <link rel="stylesheet" href="{% static 'user_profile/css/appearance_light.css' %}">
+        <link rel="stylesheet" href="{% static 'canvas/css/canvas.css' %}">
+        <script src="{% static 'user_profile/js/appearance.js' %}"></script>
+        <script src="{% static 'user_profile/js/account_menu.js' %}" defer></script>
+    </head>
+    <body>
+        <header class="site-header">
+            {% include "home/_brand_logo.html" with default="dark" %}
+            {% include "user_profile/main_nav.html" %}
+            {% include "user_profile/pfp_quickdropdown.html" %}
+        </header>
+
+        <main class="settings-page">
+            <div class="settings-tabs" aria-label="Settings sections">
+                <a class="settings-tab" href="{% url 'user_profile:user_settings' %}"><i class="fi fi-rr-user" aria-hidden="true"></i> User Settings</a>
+                <a class="settings-tab" href="{% url 'user_profile:security_settings' %}"><i class="fi fi-rr-lock" aria-hidden="true"></i> Security Settings</a>
+                <a class="settings-tab" href="{% url 'canvas:courses' %}"><i class="fi fi-rr-book-alt" aria-hidden="true"></i> Canvas Courses</a>
+                <a class="settings-tab settings-tab--active" href="{% url 'tutoring:access' %}" aria-current="page"><i class="fi fi-rr-graduation-cap" aria-hidden="true"></i> Tutor Access</a>
+            </div>
+
+            <h1>Tutor Access</h1>
+            {% if request.user.is_tutor %}
+                <p class="settings-intro">Your account is a tutor account. Request more courses below, or manage <a href="{% url 'tutoring:setup' %}">your courses</a> and <a href="{% url 'tutoring:availability' %}">your availability</a>.</p>
+            {% else %}
+                <p class="settings-intro">Ask to become a tutor. Pick courses from your Classes Taken and list your skills. An admin reviews every request.</p>
+            {% endif %}
+
+            {% if messages %}
+                <div class="canvas-messages">
+                    {% for message in messages %}
+                        <p class="password-message canvas-message canvas-message--{{ message.tags }}" role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}">{{ message }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% if pending %}
+                <section class="settings-section" aria-labelledby="pending-heading">
+                    <h2 id="pending-heading"><i class="fi fi-rr-hourglass-end" aria-hidden="true"></i> Request waiting for review</h2>
+                    <p class="section-description">Sent {{ pending.submitted_at|date:"M j, Y, g:i A T" }}. You'll see the decision here.</p>
+                    <fieldset class="canvas-course-list">
+                        <legend>Courses requested</legend>
+                        <ul>
+                            {% for item in pending.courses.all %}
+                                <li class="canvas-course">
+                                    <span class="canvas-course__nocheck" aria-hidden="true"></span>
+                                    <span>
+                                        <span class="canvas-course__name">{{ item.course_id }} &mdash; {{ item.course.title }}</span>
+                                        {% if item.canvas_course_name %}<span class="canvas-course__meta">Canvas: {{ item.canvas_course_name }}{% if item.canvas_term_name %} &middot; {{ item.canvas_term_name }}{% endif %}</span>{% endif %}
+                                    </span>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </fieldset>
+                    {% if pending.skills %}
+                        <fieldset class="canvas-course-list">
+                            <legend>Skills listed</legend>
+                            <ul>
+                                {% for skill in pending.skills %}
+                                    <li class="canvas-course"><span class="canvas-course__name">{{ skill }}</span></li>
+                                {% endfor %}
+                            </ul>
+                        </fieldset>
+                    {% endif %}
+                    <form method="post" action="{% url 'tutoring:withdraw_request' %}">
+                        {% csrf_token %}
+                        <button class="secondary-button" type="submit"><i class="fi fi-rr-cross-circle" aria-hidden="true"></i> Withdraw request</button>
+                    </form>
+                </section>
+            {% else %}
+                {% if decision %}
+                    <section class="settings-section" aria-labelledby="decision-heading">
+                        <h2 id="decision-heading">
+                            {% if decision.status == "approved" %}<i class="fi fi-rr-check-circle" aria-hidden="true"></i> Last request approved{% else %}<i class="fi fi-rr-info" aria-hidden="true"></i> Last request not approved{% endif %}
+                        </h2>
+                        <p class="section-description">
+                            Reviewed {{ decision.reviewed_at|date:"M j, Y" }}.
+                            {% if decision.status == "approved" %}
+                                Approved courses:
+                                {{ decision_codes|join:", " }}.
+                            {% endif %}
+                        </p>
+                        {% if decision.reviewer_note %}
+                            <p class="section-description"><strong>Reviewer's note:</strong> {{ decision.reviewer_note|linebreaksbr }}</p>
+                        {% endif %}
+                    </section>
+                {% endif %}
+
+                <section class="settings-section" aria-labelledby="request-heading">
+                    <h2 id="request-heading"><i class="fi fi-rr-paper-plane" aria-hidden="true"></i> {% if request.user.is_tutor %}Request more courses{% else %}Request tutor access{% endif %}</h2>
+
+                    {% if not eligible %}
+                        <p class="section-description">You can request courses that are on your Classes Taken{% if request.user.is_tutor %} and that you aren't already approved for{% endif %}. None are right now. Add the courses you completed from your <a href="{% url 'canvas:courses' %}">Canvas Courses</a>, then come back here.</p>
+                    {% else %}
+                        <form method="post" novalidate>
+                            {% csrf_token %}
+                            {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+
+                            <fieldset class="canvas-course-list">
+                                <legend>{{ form.course_codes.label }}</legend>
+                                <p class="section-description">These are the courses on your Classes Taken. An admin reviews each one.</p>
+                                {% if form.course_codes.errors %}<div class="field-errors" role="alert">{{ form.course_codes.errors }}</div>{% endif %}
+                                <ul>
+                                    {% for code, item in eligible.items %}
+                                        <li class="canvas-course">
+                                            <input type="checkbox" name="course_codes" value="{{ code }}" id="request-course-{{ forloop.counter }}"{% if code in form.course_codes.value %} checked{% endif %}>
+                                            <label for="request-course-{{ forloop.counter }}">
+                                                <span class="canvas-course__name">{{ code }} &mdash; {{ item.title }}</span>
+                                                {% if item.canvas %}<span class="canvas-course__meta">Canvas: {{ item.canvas.name }}{% if item.canvas.term_name %} &middot; {{ item.canvas.term_name }}{% endif %}</span>{% endif %}
+                                            </label>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            </fieldset>
+
+                            {% include "user_profile/field.html" with field=form.skills %}
+
+                            <div class="form-field{% if form.confirm_completed.errors %} form-field--error{% endif %}">
+                                <label class="canvas-confirm"><input type="checkbox" name="confirm_completed" required{% if form.confirm_completed.value %} checked{% endif %}> {{ form.confirm_completed.label }}</label>
+                                {% if form.confirm_completed.errors %}<div class="field-errors" role="alert">{{ form.confirm_completed.errors }}</div>{% endif %}
+                            </div>
+
+                            <div class="settings-actions">
+                                <button class="primary-button" type="submit"><i class="fi fi-rr-paper-plane" aria-hidden="true"></i> Send request</button>
+                            </div>
+                        </form>
+                    {% endif %}
+                </section>
+            {% endif %}
+        </main>
+    </body>
+</html>

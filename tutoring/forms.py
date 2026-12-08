@@ -150,16 +150,71 @@ class BookingForm(forms.Form):
 
 
 class TutorCoursesForm(forms.Form):
-    """The set of courses a tutor offers."""
+    """The set of courses a tutor offers, chosen from those approved for them.
 
-    # Hidden inputs maintained by the search box, for the same reason as
-    # FindTutorForm.course_code. Validation still covers the full catalog.
+    The view passes ``approved_codes`` (``applications.approved_course_codes``);
+    any other code is rejected, so the Canvas check and admin review behind an
+    approval cannot be skipped by posting a different course.
+    """
+
     course_codes = CourseMultipleField(
         required=False,
         label="Courses you can tutor",
-        widget=forms.MultipleHiddenInput,
-        error_messages={"invalid_choice": "%(value)s is not a course in the catalog."},
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={
+            "invalid_choice": "%(value)s isn't a course you're approved to tutor."
+        },
     )
+
+    def __init__(self, *args, approved_codes=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["course_codes"].queryset = tutoring_courses().filter(
+            code__in=list(approved_codes)
+        )
+
+
+class TutorApplicationForm(forms.Form):
+    """Request tutor access, or more courses, from the user's Classes Taken.
+
+    ``eligible`` is ``applications.eligible_courses(user)``; only those codes
+    are valid choices, and ``applications.submit`` checks them again.
+    """
+
+    course_codes = forms.MultipleChoiceField(
+        label="Courses you want to tutor",
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={
+            "required": "Choose at least one course.",
+            "invalid_choice": "%(value)s isn't on your Classes Taken.",
+        },
+    )
+    skills = forms.CharField(
+        label="Your skills",
+        required=False,
+        max_length=2500,
+        widget=forms.Textarea(attrs={"rows": 5}),
+        help_text="One per line or separated by commas. General (\u201cCalculus\u201d) "
+                  "or specific (\u201cIntegration by parts\u201d) are both fine.",
+    )
+    confirm_completed = forms.BooleanField(
+        label="I completed these courses.",
+        error_messages={"required": "Confirm that you completed the courses you chose."},
+    )
+
+    def __init__(self, *args, eligible=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["course_codes"].choices = [
+            (code, f"{code} \u2014 {item.title}")
+            for code, item in sorted((eligible or {}).items())
+        ]
+
+    def clean_skills(self):
+        from .applications import ApplicationError, parse_skills
+
+        try:
+            return parse_skills(self.cleaned_data["skills"])
+        except ApplicationError as error:
+            raise forms.ValidationError(str(error)) from None
 
 
 class AvailabilityForm(forms.ModelForm):

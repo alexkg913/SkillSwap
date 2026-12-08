@@ -1,0 +1,11 @@
+{% load static %}
+{% comment %}
+    Site icons, included in every page's <head>. Source files and their
+    original export live in assets/icons/; these are the served copies.
+{% endcomment %}
+<link rel="icon" href="{% static 'home/icons/favicon.ico' %}" sizes="any">
+<link rel="icon" type="image/png" sizes="16x16" href="{% static 'home/icons/favicon-16x16.png' %}">
+<link rel="icon" type="image/png" sizes="32x32" href="{% static 'home/icons/favicon-32x32.png' %}">
+<link rel="icon" type="image/png" sizes="48x48" href="{% static 'home/icons/favicon-48x48.png' %}">
+<link rel="apple-touch-icon" sizes="180x180" href="{% static 'home/icons/apple-touch-icon.png' %}">
+<link rel="manifest" href="{% static 'home/icons/site.webmanifest' %}">

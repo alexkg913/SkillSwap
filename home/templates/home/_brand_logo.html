@@ -1,0 +1,22 @@
+{% load static %}
+{% comment %}
+    The SkillSwap logo, linking home. Two versions of the same artwork: the
+    original with white "Skill" for dark headers, and one with navy "Skill"
+    for light headers (generated from assets/icons/SkillSwap Exchange Logo.png).
+    CSS in account_menu.css shows exactly one; the hidden one is display:none,
+    so screen readers announce the link once, by the visible image's alt.
+
+    Pass default="light" where the header is light unless a signed-in user
+    chose dark (home/base.html), or default="dark" where it is dark unless
+    light was chosen (the profile and settings pages).
+{% endcomment %}
+<a class="brand-logo brand-logo--{{ default|default:'dark' }}-default" href="{% url 'home:index' %}">
+    <img class="brand-logo__img brand-logo__img--on-light"
+         src="{% static 'home/img/brand/skillswap-logo-on-light@1x.png' %}"
+         srcset="{% static 'home/img/brand/skillswap-logo-on-light@1x.png' %} 1x, {% static 'home/img/brand/skillswap-logo-on-light@2x.png' %} 2x, {% static 'home/img/brand/skillswap-logo-on-light@3x.png' %} 3x"
+         width="151" height="40" alt="SkillSwap">
+    <img class="brand-logo__img brand-logo__img--on-dark"
+         src="{% static 'home/img/brand/skillswap-logo-on-dark@1x.png' %}"
+         srcset="{% static 'home/img/brand/skillswap-logo-on-dark@1x.png' %} 1x, {% static 'home/img/brand/skillswap-logo-on-dark@2x.png' %} 2x, {% static 'home/img/brand/skillswap-logo-on-dark@3x.png' %} 3x"
+         width="151" height="40" alt="SkillSwap">
+</a>

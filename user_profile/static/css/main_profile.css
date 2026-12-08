@@ -55,12 +55,16 @@ body {
     white-space: nowrap;
 }
 
+/* Wraps onto a second line instead of scrolling: tutor accounts have more
+   links than fit beside the brand and account actions, and a scrolling nav
+   clipped the last link and showed a scrollbar strip. */
 .main-nav {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.25rem;
+    gap: 0.1rem 0.25rem;
     min-width: 0;
-    overflow-x: auto;
+    padding-block: 0.4rem;
 }
 
 .main-nav a,

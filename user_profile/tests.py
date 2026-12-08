@@ -96,7 +96,9 @@ class AccountMenuPagesTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(
             username="menu-student", email="menu@example.com",
-            first_name="Sam", last_name="Student", password="test-password"
+            first_name="Sam", last_name="Student", password="test-password",
+            # A tutor, so the tutor-only event page is among the pages checked.
+            is_tutor=True,
         )
 
     def test_menu_on_app_pages_for_signed_in_user(self):
@@ -143,7 +145,9 @@ class AccountMenuPagesTests(TestCase):
 class HeaderInboxLinkTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(
-            username="inbox-student", password="test-password"
+            username="inbox-student", password="test-password",
+            # A tutor, so the tutor-only event page is among the pages checked.
+            is_tutor=True,
         )
 
     def test_signed_in_headers_link_to_inbox_before_avatar(self):
@@ -256,6 +260,46 @@ class ProfileSkillsTests(TestCase):
         self.assertFormError(response.context["form"], "skills", "Select a valid choice. Not a listed skill is not one of the available choices.")
         profile.refresh_from_db()
         self.assertEqual(profile.skills, ["Writing"])
+
+
+class ClassesTakenCanvasOnlyTests(TestCase):
+    """Classes Taken is not shown or editable on the profile; Canvas owns it."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="classes-student", email="classes@example.com",
+            password="test-password", major="Biology"
+        )
+        self.client.force_login(self.user)
+        self.settings_url = reverse("user_profile:user_settings")
+
+    def test_settings_page_has_no_classes_section(self):
+        Profile.objects.create(user=self.user, classes_taken="ENG 1010")
+
+        response = self.client.get(self.settings_url)
+
+        self.assertNotContains(response, 'name="classes_taken"')
+        self.assertNotContains(response, "Classes Taken")
+        self.assertNotContains(response, "ENG 1010")
+
+    def test_profile_page_has_no_classes_section(self):
+        Profile.objects.create(user=self.user, classes_taken="ENG 1010")
+
+        response = self.client.get(reverse("user_profile:profile"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Classes Taken")
+        self.assertNotContains(response, "ENG 1010")
+
+    def test_posted_classes_are_ignored(self):
+        Profile.objects.create(user=self.user, classes_taken="ENG 1010")
+
+        response = self.client.post(self.settings_url, {
+            "major": "Biology", "classes_taken": "Typed In 9999",
+        })
+
+        self.assertRedirects(response, self.settings_url)
+        self.assertEqual(Profile.objects.get(user=self.user).classes_taken, "ENG 1010")
 
 
 class SkillCatalogTests(TestCase):

@@ -189,3 +189,50 @@ html[data-appearance="dark"] body:has(.account-menu) .tutoring-search-button:hov
   width: 100%;
   box-sizing: border-box;
 }
+
+/* Approved-course checklist on the tutor's course page. Colours are
+   inherited, so it follows the light and dark themes like the rest of the
+   form. */
+.tutor-course-choices {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.tutor-course-choices legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.tutor-course-choices ul,
+.tutor-course-choices > div {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tutor-course-choices label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 400;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.tutor-course-choices input[type="checkbox"] {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.15rem;
+  flex: none;
+}
+
+.tutor-course-choices input[type="checkbox"]:focus-visible {
+  outline: 3px solid var(--deep-blue);
+  outline-offset: 2px;
+}

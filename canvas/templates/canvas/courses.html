@@ -2,6 +2,7 @@
 <!DOCTYPE html>
 <html lang="en">
     <head>
+        {% include "home/_favicons.html" %}
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Canvas Courses | SkillSwap</title>
@@ -16,7 +17,7 @@
     </head>
     <body>
         <header class="site-header">
-            <a class="site-brand" href="/">SkillSwap</a>
+            {% include "home/_brand_logo.html" with default="dark" %}
             {% include "user_profile/main_nav.html" %}
             {% include "user_profile/pfp_quickdropdown.html" %}
         </header>
@@ -26,6 +27,7 @@
                 <a class="settings-tab" href="{% url 'user_profile:user_settings' %}"><i class="fi fi-rr-user" aria-hidden="true"></i> User Settings</a>
                 <a class="settings-tab" href="{% url 'user_profile:security_settings' %}"><i class="fi fi-rr-lock" aria-hidden="true"></i> Security Settings</a>
                 <a class="settings-tab settings-tab--active" href="{% url 'canvas:courses' %}" aria-current="page"><i class="fi fi-rr-book-alt" aria-hidden="true"></i> Canvas Courses</a>
+                <a class="settings-tab" href="{% url 'tutoring:access' %}"><i class="fi fi-rr-graduation-cap" aria-hidden="true"></i> Tutor Access</a>
             </div>
 
             <h1>Canvas Courses</h1>
@@ -44,7 +46,7 @@
             <section class="settings-section" aria-labelledby="import-heading">
                 <h2 id="import-heading"><i class="fi fi-rr-download" aria-hidden="true"></i> Import from Canvas</h2>
                 {% if not configured %}
-                    <p class="section-description" role="status">Canvas import isn't set up on this server yet. You can still add your classes by hand in <a href="{% url 'user_profile:user_settings' %}">User Settings</a>.</p>
+                    <p class="section-description" role="status">Canvas import isn't set up on this server yet.</p>
                 {% else %}
                     <ol class="section-description canvas-steps">
                         <li>In Canvas, open <strong>Account &rsaquo; Settings</strong> and choose <strong>+ New Access Token</strong>. Give it a short expiration date.</li>
@@ -113,7 +115,7 @@
                                     <button class="primary-button" type="submit"><i class="fi fi-rr-add" aria-hidden="true"></i> Add selected to Classes Taken</button>
                                 </div>
                             {% else %}
-                                <p class="section-description">None of these matched a course in the SkillSwap catalog. You can add classes by hand in <a href="{% url 'user_profile:user_settings' %}">User Settings</a>.</p>
+                                <p class="section-description">None of these matched a course in the SkillSwap catalog.</p>
                             {% endif %}
                         </form>
                     {% endif %}

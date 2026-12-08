@@ -33,6 +33,7 @@ html[data-appearance="dark"] body:has(.account-menu) nav a:hover {
 
 html[data-appearance="dark"] body:has(.account-menu) .search-bar input,
 html[data-appearance="dark"] body:has(.account-menu) .field input[type="text"],
+html[data-appearance="dark"] body:has(.account-menu) .field input[type="number"],
 html[data-appearance="dark"] body:has(.account-menu) .field input[type="datetime-local"],
 html[data-appearance="dark"] body:has(.account-menu) .field select,
 html[data-appearance="dark"] body:has(.account-menu) .field textarea,
@@ -148,3 +149,82 @@ html[data-appearance="dark"] body:has(.saved-events) h2 {
 html[data-appearance="dark"] body:has(.saved-events) a {
   color: white;
 }
+
+/* Save / RSVP: the same cyan outline and fill as .form-cancel and
+   .event-form__submit above. */
+html[data-appearance="dark"] body:has(.account-menu) .event-action-default {
+  border-color: #67d4e8;
+  background: transparent;
+  color: #67d4e8;
+}
+
+html[data-appearance="dark"] body:has(.account-menu) .event-action-default:hover {
+  background: rgba(103, 212, 232, 0.14);
+}
+
+html[data-appearance="dark"] body:has(.account-menu) .event-action-default:disabled {
+  background: transparent;
+}
+
+html[data-appearance="dark"] body:has(.account-menu) .event-action-active {
+  border-color: #67d4e8;
+  background: #67d4e8;
+  color: #101923;
+}
+
+html[data-appearance="dark"] body:has(.account-menu) .event-action-active:hover {
+  background: #9be8f3;
+}
+
+html[data-appearance="dark"] body:has(.account-menu) .event-capacity {
+  border-color: rgba(167, 227, 239, 0.45);
+  color: #edf4f8;
+}
+
+html[data-appearance="dark"] body:has(.account-menu) .event-capacity--full {
+  border-color: #ffb0b0;
+  color: #ffb0b0;
+}
+
+/* "See more details" popup: the account menu's dark panel colours. */
+html[data-appearance="dark"] body:has(.account-menu) .event-details {
+  border-color: #496678;
+  background: #192633;
+  color: #edf4f8;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+html[data-appearance="dark"] body:has(.account-menu) .event-details::backdrop {
+  background: rgba(5, 10, 16, 0.4);
+}
+
+html[data-appearance="dark"] body:has(.account-menu) .event-details__badge {
+  border-color: #67d4e8;
+  background: #223342;
+  color: #67d4e8;
+}
+
+html[data-appearance="dark"] body:has(.account-menu) .event-details__subtitle,
+html[data-appearance="dark"] body:has(.account-menu) .event-details__label,
+html[data-appearance="dark"] body:has(.account-menu) .event-details__empty {
+  color: #a9bac7;
+}
+
+html[data-appearance="dark"] body:has(.account-menu) .event-details__facts li > .fi,
+html[data-appearance="dark"] body:has(.account-menu) .event-details__body > .fi {
+  color: #67d4e8;
+}
+
+html[data-appearance="dark"] body:has(.account-menu) .event-details__facts,
+html[data-appearance="dark"] body:has(.account-menu) .event-details__body {
+  border-top-color: #496678;
+}
+
+html[data-appearance="dark"] body:has(.account-menu) .event-details__close:hover {
+  background: #30495b;
+}
+
+html[data-appearance="dark"] body:has(.account-menu) .event-details__close:focus-visible {
+  outline-color: #67d4e8;
+}
+

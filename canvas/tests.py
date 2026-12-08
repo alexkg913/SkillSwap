@@ -442,13 +442,10 @@ class RefreshReminderTests(TestCase):
         with override_settings(SKILLSWAP_CANVAS_BASE_URL=""):
             self.assertIsNone(services.stale_import(self.user))
 
-    def test_profile_shows_reminder_with_link(self):
+    def test_profile_no_longer_shows_reminder(self):
+        # Classes Taken left the profile page; the Canvas page is the one home.
         self.import_days_ago(self.user, 45)
-
-        response = self.client.get(reverse("user_profile:profile"))
-
-        self.assertContains(response, "Your Canvas courses were last imported 45 days ago.")
-        self.assertContains(response, f'href="{reverse("canvas:courses")}"')
+        self.assertNotContains(self.client.get(reverse("user_profile:profile")), "canvas-reminder")
 
     def test_canvas_page_shows_reminder_without_self_link(self):
         self.import_days_ago(self.user, 31)
@@ -460,11 +457,11 @@ class RefreshReminderTests(TestCase):
 
     def test_recent_import_shows_no_reminder(self):
         self.import_days_ago(self.user, 3)
-        self.assertNotContains(self.client.get(reverse("user_profile:profile")), "canvas-reminder")
+        self.assertNotContains(self.client.get(reverse("canvas:courses")), "canvas-reminder")
 
     def test_reminder_reflects_only_the_viewers_import(self):
         self.import_days_ago(self.other, 90)
-        self.assertNotContains(self.client.get(reverse("user_profile:profile")), "canvas-reminder")
+        self.assertNotContains(self.client.get(reverse("canvas:courses")), "canvas-reminder")
 
     def test_reimport_clears_the_reminder(self):
         self.import_days_ago(self.user, 60)

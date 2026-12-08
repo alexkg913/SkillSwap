@@ -97,6 +97,7 @@
 
                     
                     <div class="event-actions">
+                        <div class="event-actions__buttons">
                         <form method="post" action="{% url 'events:save' event.id %}">
                             {% csrf_token %}
                             <button type="submit"
@@ -108,15 +109,112 @@
 
                         <form method="post" action="{% url 'events:rsvp' event.id %}">
                             {% csrf_token %}
-                            <button type="submit"
-                                    class="{% if event.is_going %}event-action-active{% else %}event-action-default{% endif %}"
-                                    aria-pressed="{{ event.is_going|yesno:'true,false' }}">
-                                RSVP
-                            </button>
+                            {% if event.is_full and not event.is_going %}
+                                {# Full: nothing to toggle. The server refuses it regardless. #}
+                                <button type="submit" class="event-action-default" disabled>
+                                    FULL
+                                </button>
+                            {% else %}
+                                <button type="submit"
+                                        class="{% if event.is_going %}event-action-active{% else %}event-action-default{% endif %}"
+                                        aria-pressed="{{ event.is_going|yesno:'true,false' }}">
+                                    RSVP
+                                </button>
+                            {% endif %}
                         </form>
 
+                        <button type="button"
+                                class="event-action-default event-details-button"
+                                popovertarget="event-details-{{ event.id }}">
+                            SEE MORE DETAILS
+                        </button>
+                        </div>
+
+                        {% if event.max_students %}
+                            <p class="event-capacity{% if event.is_full %} event-capacity--full{% endif %}">
+                                <span aria-hidden="true">{{ event.going_count }}/{{ event.max_students }}</span>
+                                <span class="visually-hidden">{{ event.going_count }} of {{ event.max_students }} spots taken</span>
+                            </p>
+                        {% else %}
+                            <p class="event-capacity">{{ event.going_count }} going</p>
+                        {% endif %}
                     </div>
-                    
+
+                    {% comment %}
+                        Native popover: opened by the button above with no
+                        JavaScript; Esc, a click outside, or Close dismisses it.
+                        Everything here is escaped template output.
+                    {% endcomment %}
+                    <div id="event-details-{{ event.id }}"
+                         class="event-details"
+                         popover
+                         role="dialog"
+                         aria-labelledby="event-details-{{ event.id }}-title">
+                        <div class="event-details__identity">
+                            <span class="event-details__badge" aria-hidden="true"><i class="fi fi-rr-calendar"></i></span>
+                            <div>
+                                <h3 id="event-details-{{ event.id }}-title" class="event-details__title">{{ event.title }}</h3>
+                                <span class="event-details__subtitle">{{ event.starts_at_display }}</span>
+                            </div>
+                            <button type="button"
+                                    class="event-details__close"
+                                    popovertarget="event-details-{{ event.id }}"
+                                    popovertargetaction="hide">
+                                <i class="fi fi-rr-cross-small" aria-hidden="true"></i>
+                                <span class="visually-hidden">Close</span>
+                            </button>
+                        </div>
+
+                        <ul class="event-details__facts">
+                            {% if event.subject %}
+                                <li>
+                                    <i class="fi fi-rr-book-alt" aria-hidden="true"></i>
+                                    <div>
+                                        <span class="event-details__label">Course</span>
+                                        <span>{{ event.subject }}{% if event.course_title %} &mdash; {{ event.course_title }}{% endif %}</span>
+                                    </div>
+                                </li>
+                            {% endif %}
+                            {% if event.building or event.location_note %}
+                                <li>
+                                    <i class="fi fi-rr-marker" aria-hidden="true"></i>
+                                    <div>
+                                        <span class="event-details__label">Where</span>
+                                        <span>{% if event.building %}{{ event.building }}{% endif %}{% if event.location_note %}{% if event.building %} &middot; {% endif %}{{ event.location_note }}{% endif %}</span>
+                                    </div>
+                                </li>
+                            {% endif %}
+                            {% if event.tutor %}
+                                <li>
+                                    <i class="fi fi-rr-user" aria-hidden="true"></i>
+                                    <div>
+                                        <span class="event-details__label">Tutor</span>
+                                        <span>{{ event.tutor }}</span>
+                                    </div>
+                                </li>
+                            {% endif %}
+                            <li>
+                                <i class="fi fi-rr-users" aria-hidden="true"></i>
+                                <div>
+                                    <span class="event-details__label">Spots</span>
+                                    <span>{% if event.max_students %}{{ event.going_count }} of {{ event.max_students }} taken{% if event.is_full %} (full){% endif %}{% else %}{{ event.going_count }} going{% endif %}</span>
+                                </div>
+                            </li>
+                        </ul>
+
+                        <div class="event-details__body">
+                            <i class="fi fi-rr-document" aria-hidden="true"></i>
+                            <div>
+                                <h4 class="event-details__label">Details</h4>
+                                {% if event.details %}
+                                    <p>{{ event.details|linebreaksbr }}</p>
+                                {% else %}
+                                    <p class="event-details__empty">The tutor hasn't added any details.</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
                 </div>
             {% empty %}
                 <div class="result result--empty">

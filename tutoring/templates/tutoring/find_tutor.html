@@ -63,7 +63,7 @@
                                 {# ISO 8601 with a UTC offset, so the time cannot
                                    be misread across a daylight-saving change. #}
                                 <input type="hidden" name="start_at" value="{{ result.start_at|date:'c' }}">
-                                <button type="submit" class="register">Book Session</button>
+                                <button type="submit" class="event-form__submit">Book Session</button>
                             </form>
                         </li>
                     {% empty %}

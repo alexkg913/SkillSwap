@@ -18,10 +18,16 @@ from django.contrib import admin
 
 from django.conf import settings
 from django.conf.urls.static import static
+from django.templatetags.static import static as static_url
 from django.urls import include, path, re_path
+from django.views.generic import RedirectView
 from django.views.static import serve
 
 urlpatterns = [
+    # Browsers and crawlers ask for /favicon.ico directly, whatever <link> says.
+    # Not permanent, so a future icon change isn't stuck in browser caches.
+    path('favicon.ico', RedirectView.as_view(
+        url=static_url('home/icons/favicon.ico'), permanent=False)),
     path('admin/', admin.site.urls),
     path('', include('home.urls')),
     path('login/', include("login.urls")),

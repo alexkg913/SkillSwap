@@ -1,7 +1,9 @@
 from django.conf import settings
+from django.db.models import Count
 from django.shortcuts import render
 
-from events.models import EventInteraction
+from events.models import EventInteraction, TutoringEvent
+from tutoring.models import Course
 from events.selectors import map_event_payload, available_subjects, available_tutors
 
 
@@ -56,13 +58,41 @@ def index(request):
             )
         }
 
+    # RSVP totals, caps, details and course titles for the listings only. They
+    # stay out of the map JSON, whose shape is pinned by tests and documented
+    # as public pin data.
+    event_ids = [event["id"] for event in events]
+    going_counts = dict(
+        EventInteraction.objects.filter(tutoring_event_id__in=event_ids, going=True)
+        .values("tutoring_event_id")
+        .annotate(count=Count("pk"))
+        .values_list("tutoring_event_id", "count")
+    )
+    extras = {
+        pk: (max_students, details)
+        for pk, max_students, details in TutoringEvent.objects.filter(
+            pk__in=event_ids
+        ).values_list("pk", "max_students", "details")
+    }
+    course_titles = dict(
+        Course.objects.filter(code__in={event["subject"] for event in events})
+        .values_list("code", "title")
+    )
+
     event_listings = []
     for event in events:
         interaction = interactions.get(event["id"])
+        going = going_counts.get(event["id"], 0)
+        max_students, details = extras.get(event["id"], (None, ""))
         event_listings.append({
             **event,
             "is_saved": interaction.saved if interaction else False,
             "is_going": interaction.going if interaction else False,
+            "going_count": going,
+            "max_students": max_students,
+            "is_full": max_students is not None and going >= max_students,
+            "details": details,
+            "course_title": course_titles.get(event["subject"], ""),
         })
 
     subjects = available_subjects()

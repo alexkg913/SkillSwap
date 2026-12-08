@@ -4,7 +4,6 @@ from django import forms
 
 from login.choices import FSC_MAJOR_CHOICES
 
-from tutoring.catalog import course_choices
 from .models import Profile
 from .club_catalog import club_names, suggested_clubs
 from .skill_catalog import skill_lookup, suggested_skills
@@ -83,11 +82,6 @@ FSC_CLUB_CHOICES = [
     ]
 ]
 
-# Courses come from the tutoring.Course table rather than being inlined here.
-# Passed as a callable so the database is queried on render, not at import.
-COURSE_CHOICES = course_choices
-
-
 class CatalogSkillsField(forms.MultipleChoiceField):
     def valid_value(self, value):
         return value.casefold() in skill_lookup() or value in dict(SKILL_CHOICES)
@@ -112,19 +106,6 @@ class ProfileForm(forms.ModelForm):
         widget=forms.CheckboxSelectMultiple,
         help_text="Select all skills that apply.",
     )
-    classes_taken = forms.MultipleChoiceField(
-        choices=COURSE_CHOICES,
-        required=False,
-        label="Classes Taken",
-        widget=forms.SelectMultiple(attrs={"size": 8}),
-        help_text="Select all completed courses that apply.",
-    )
-    classes_taken = forms.CharField(
-        required=False,
-        label="Classes Taken",
-        widget=forms.Textarea(attrs={"rows": 4}),
-        help_text="List courses you have completed, one per line or separated by commas.",
-    )
     interests_clubs = CatalogClubsField(
         choices=(),
         required=False,
@@ -145,7 +126,6 @@ class ProfileForm(forms.ModelForm):
             "banner_picture",
             "about_me",
             "skills",
-            "classes_taken",
             "interests_clubs",
             "timezone",
             "country",

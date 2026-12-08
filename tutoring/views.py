@@ -17,12 +17,14 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from . import applications
 from .catalog import search_courses
 from .forms import (
     TUTORING_COURSE_LEVELS,
     AvailabilityForm,
     BookingForm,
     FindTutorForm,
+    TutorApplicationForm,
     TutorCoursesForm,
     tutoring_courses,
 )
@@ -253,24 +255,30 @@ def cancel_session(request, pk):
 
 @tutor_required
 def tutor_courses(request):
-    """The courses a tutor offers."""
+    """The courses a tutor offers, from those an admin approved for them."""
+    approved = applications.approved_course_codes(request.user)
     if request.method == "POST":
-        form = TutorCoursesForm(request.POST)
+        form = TutorCoursesForm(request.POST, approved_codes=approved)
         if form.is_valid():
             _replace_tutor_courses(request.user, form.cleaned_data["course_codes"])
             messages.success(request, "Your courses are saved.")
             return redirect("tutoring:setup")
     else:
         offered = courses_for_tutor(request.user)
-        form = TutorCoursesForm(initial={"course_codes": [code for code, _ in offered]})
+        form = TutorCoursesForm(
+            initial={"course_codes": [code for code, _ in offered if code in approved]},
+            approved_codes=approved,
+        )
 
     selected = [
-        {"code": code, "title": title} for code, title in courses_for_tutor(request.user)
+        {"code": code, "title": title}
+        for code, title in courses_for_tutor(request.user)
+        if code in approved
     ]
     return render(request, "tutoring/tutor_courses.html", {
         "form": form,
         "selected": selected,
-        "catalog_is_empty": not tutoring_courses().exists(),
+        "has_approved": bool(approved),
     })
 
 
@@ -333,3 +341,55 @@ def delete_availability(request, pk):
     window.delete()
     messages.success(request, "Availability removed.")
     return redirect("tutoring:availability")
+
+
+@never_cache
+@login_required(login_url="login")
+def tutor_access(request):
+    """Request tutor access (students) or more courses (tutors)."""
+    pending = applications.pending_application(request.user)
+    eligible = {} if pending else applications.eligible_courses(request.user)
+
+    if request.method == "POST":
+        if pending:
+            messages.error(request, "You already have a request waiting for review.")
+            return redirect("tutoring:access")
+        form = TutorApplicationForm(request.POST, eligible=eligible)
+        if form.is_valid():
+            try:
+                applications.submit(
+                    request.user,
+                    form.cleaned_data["course_codes"],
+                    form.cleaned_data["skills"],
+                )
+            except applications.ApplicationError as error:
+                messages.error(request, str(error))
+                return redirect("tutoring:access")
+            messages.success(request, "Your request was sent. An admin will review it.")
+            return redirect("tutoring:access")
+        status = 400
+    else:
+        form = TutorApplicationForm(eligible=eligible)
+        status = 200
+
+    decision = None if pending else applications.latest_decision(request.user)
+    return render(request, "tutoring/tutor_access.html", {
+        "form": form,
+        "pending": pending,
+        "decision": decision,
+        "decision_codes": [
+            item.course_id for item in decision.courses.all() if item.approved
+        ] if decision else [],
+        "eligible": eligible,
+    }, status=status)
+
+
+@login_required(login_url="login")
+@require_POST
+def withdraw_tutor_request(request):
+    """Withdraw the signed-in account's own pending request."""
+    if applications.withdraw(request.user):
+        messages.success(request, "Your request was withdrawn.")
+    else:
+        messages.info(request, "You have no request waiting for review.")
+    return redirect("tutoring:access")
